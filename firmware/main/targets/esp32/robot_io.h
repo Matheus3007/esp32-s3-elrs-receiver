@@ -5,7 +5,7 @@
 //
 // A task on core 1, above the decoder: core 0 switches its interrupts off while it records and replies. Each frame is started by the program, never repeated
 // by the hardware: if the program hangs, the ESCs see no signal and stop by themselves after 0.5 s. The link is judged here by the time of the last good packet.
-// Low power settings are here too: RBLOW armed idle search (low_power.h). RBLOG 1 prints a line per second (low_power_io.h).
+// Low power settings are here too: RBLOW armed idle search clock (low_power.h). RBLOG 1 prints a line per second (low_power_io.h).
 // Commands over USB: RB? | RBCH steer throttle weapon | RBREV steer throttle left right | RBESC left right weapon | RBMAX drive weapon | RBPOLES drive weapon
 #pragma once
 #include "robot.h"
@@ -108,10 +108,10 @@ static bool robot_command(const char *l) {
         for (int k=0; k<4; k++) { const esc_info_t i=robot_esc[k]; if (i.ok && now-robot_esc_ms[k]<1000) n+=snprintf(s+n,sizeof s-(size_t)n," | %d: %d.%02dV %d.%02dA %dC %drpm",k+1,i.volt/100,i.volt%100,i.amp/100,i.amp%100,i.temp,robot_rpm(i.erpm,k&1 ? c.drive_poles : c.weapon_poles)); else n+=snprintf(s+n,sizeof s-(size_t)n," | %d: -",k+1); }
         ELRS_REPLY("%s\n",s); return true;
     }
-    if (!strcmp(l,"RBLOW?")) { ELRS_REPLY("RBL cfg armed=%d idle=%d search=%d\n",lp_cfg.armed,lp_cfg.idle,lp_cfg.search); return true; }
-    if (sscanf(l,"RBLOW %d %d %d",&a,&b,&d)==3) {
-        const lp_cfg_t p={(uint8_t)(a>0 && a<9 ? a : 0),(uint8_t)(b>0 && b<9 ? b : 0),(uint8_t)(d!=0)};
-        ELRS_REPLY(lp_store(&p) ? "RBOK saved\n" : "RBERR armed, or not: armed 1, 2, 4; idle 1, 2, 4, 8; search 0, 1\n"); return true; }
+    if (!strcmp(l,"RBLOW?")) { ELRS_REPLY("RBL cfg armed=%d idle=%d search=%d clock=%d\n",lp_cfg.armed,lp_cfg.idle,lp_cfg.search,lp_cfg.clock); return true; }
+    e=0; if (sscanf(l,"RBLOW %d %d %d %d",&a,&b,&d,&e)>=3) {
+        const lp_cfg_t p={(uint8_t)(a>0 && a<9 ? a : 0),(uint8_t)(b>0 && b<9 ? b : 0),(uint8_t)(d!=0),(uint8_t)(e!=0)};
+        ELRS_REPLY(lp_store(&p) ? "RBOK saved\n" : "RBERR armed, or not: armed and idle 1, 2, 4, 8; search 0, 1; clock 0, 1\n"); return true; }
     if (sscanf(l,"RBLOG %d",&a)==1) { lp_logging=a!=0; ELRS_REPLY("RBOK log=%d\n",(int)lp_logging); return true; }
     if (sscanf(l,"RBCH %d %d %d",&a,&b,&d)==3) { c.steer=(uint8_t)a; c.throttle=(uint8_t)b; c.weapon=(uint8_t)d; set=true; }
     else if (sscanf(l,"RBREV %d %d %d %d",&a,&b,&d,&e)==4) { c.rev_steer=a!=0; c.rev_throttle=b!=0; c.rev_left=d!=0; c.rev_right=e!=0; set=true; }

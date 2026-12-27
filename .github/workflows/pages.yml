@@ -30,7 +30,7 @@ jobs:
       - name: Put the page together
         run: |
           mkdir _site
-          cp web/*.html web/*.json release/*.bin _site/
+          cp -r web/. _site/ && cp release/*.bin _site/
           version="$(git log -1 --format=%cs-%h -- release)"
           sed -i "s/__VERSION__/${version}/" _site/manifest-*.json
           touch _site/.nojekyll

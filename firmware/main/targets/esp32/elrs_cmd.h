@@ -12,6 +12,7 @@
 #include "freertos/task.h"
 #include "esp_timer.h"
 #include "driver/gptimer.h"
+#include "cpu_clock.h"
 // Stops this core until shortly before time t (us): cooler than waiting in a loop. A timer interrupt wakes it.
 static int chip_rssi;               // the chip's own figure, for comparison (TXREST)
 static int nap_on = 1; static bool nap_rate; static int64_t nap_us;      // nap_rate: too fast a rate, decoding needs all the time (TXNAP 2: sleep all the same)
@@ -40,8 +41,14 @@ static void core_nap(int64_t t) {
 static void elrs_wait_until(int64_t t) {
     const int64_t tick_us = 1000000 / configTICK_RATE_HZ;
     int64_t left = t - esp_timer_get_time();
+#if CONFIG_IDF_TARGET_ESP32S3
+    const bool slow = rx_resting && left > 200; if (slow) cpu_wait(0, true);
+#endif
     if (left > 1500 + tick_us) vTaskDelay((TickType_t)((left - 1500) / tick_us));
     core_nap(t);
+#if CONFIG_IDF_TARGET_ESP32S3
+    if (slow) cpu_wait(0, false);
+#endif
     while (esp_timer_get_time() < t) {}
 }
 static void reply_wait_until(int64_t t) {                 // before a reply: awake, a late wake-up would cost the reply
@@ -524,8 +531,9 @@ static void dual_worker(void *arg) {
     const int target = (int)(100 * SPS);
     elrs_job_t j;
     for (;;) {
-        clean_worker_busy = 0;
+        clean_worker_busy = 0; cpu_wait(1, true);
         while (xQueuePeek(dual_jobs, &j, portMAX_DELAY) != pdTRUE) {}
+        cpu_wait(1, false);
         clean_worker_busy = 1;
         if (xQueueReceive(dual_jobs, &j, 0) != pdTRUE) continue;
         if (j.buf < 0) break;
@@ -1264,7 +1272,7 @@ static void elrs_dual_run(unsigned count, unsigned uid, unsigned rate, bool auto
                 t_ref = hold.t_ref + hold_drift((int32_t)((tw0 - hold.t_last) / rp->us)) + shift;
             }
         }
-        if (combo.active && lp_searching(tw0, locked || phase, !bind_run && split_mode)) { vTaskDelay(5); rate_t += esp_timer_get_time() - tw0; continue; }
+        if (combo.active && lp_searching(tw0, locked || phase, !bind_run && split_mode)) { cpu_wait(0, true); vTaskDelay(5); cpu_wait(0, false); rate_t += esp_timer_get_time() - tw0; continue; }
         if (combo.active && locked && !held && combo_slot(t_ref, n_ref, idx_ref)) { elrs_tuned_mhz = 0; lost_why = LOST_REPLY; continue; }
         if (rp->slow) {
             // Slow and full-resolution LoRa rates and FLRC: whole packets. Without a lock: stay on the SYNC channel until a valid packet gives

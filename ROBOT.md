@@ -71,7 +71,7 @@ Use 250 Hz on the radio. 500, 150 and 50 Hz are supported too; the F and D rates
 To try it on your own computer, copy the images next to the page and open <http://localhost:8000> in Chrome or Edge:
 
 ```
-mkdir -p /tmp/flasher && cp web/* release/*.bin /tmp/flasher && cd /tmp/flasher && python3 -m http.server
+mkdir -p /tmp/flasher && cp -r web/. release/*.bin /tmp/flasher && cd /tmp/flasher && python3 -m http.server
 ```
 
 To publish it: merge to `main` and set GitHub, Settings, Pages, Source to "GitHub Actions". `.github/workflows/pages.yml` does the rest. The page is then public.

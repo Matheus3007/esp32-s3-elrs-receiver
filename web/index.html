@@ -3,41 +3,91 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ReBot flasher</title>
-<meta name="description" content="Install the ReBot receiver and motor controller on an ESP32-S3 from the browser, and set its binding phrase.">
+<title>Rebot | Flasher</title>
+<meta name="description" content="Install the Rebot receiver and motor controller on an ESP32-S3 from the browser, and set its binding phrase.">
+<meta name="theme-color" content="#07080a">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <!-- Exact version on purpose: this page handles the binding phrase. -->
 <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
 <style>
-  :root { --bg:#f6f7f5; --panel:#fff; --line:#d5dad3; --text:#1b211d; --muted:#58635c; --accent:#0b6b4f; --accent-ink:#fff; --bad:#b3261e; --warn:#fff3dc; color-scheme: light dark; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#121614; --panel:#1a201d; --line:#323b36; --text:#e6ebe7; --muted:#9caaa2; --accent:#4cc79d; --accent-ink:#06231a; --bad:#ff8a80; --warn:#33290f; } }
+  /* Colours, type and parts follow rebot.spinup.fail */
+  :root {
+    --bg: #07080a; --panel: #0f1114; --line: rgba(255,255,255,.1); --line-2: rgba(255,255,255,.18);
+    --text: #f3f4f6; --text-2: #b9c0c9; --muted: #7d8692; --red: #e60000; --red-2: #ff4a4f; --red-soft: rgba(230,0,0,.14); --ok: #6fdc9a;
+    --cond: "Barlow Condensed", "Barlow", system-ui, sans-serif; --font: "Barlow", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    --gut: clamp(20px, 5vw, 72px); color-scheme: dark;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { font-size: 1.7rem; margin: 0 0 4px; }
-  h2 { font-size: 1.15rem; margin: 0 0 8px; }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 16px 0; }
-  p, ul { margin: 8px 0; } ul { padding-left: 20px; }
-  .muted { color: var(--muted); font-size: .93rem; }
-  .warn { background: var(--warn); }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; align-items: center; }
-  button { font: inherit; font-weight: 600; border: 1px solid var(--accent); border-radius: 8px; padding: 9px 16px; cursor: pointer; background: var(--accent); color: var(--accent-ink); }
-  button.second { background: transparent; color: var(--text); border-color: var(--line); }
-  button:disabled { opacity: .5; cursor: not-allowed; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  label { display: block; font-weight: 600; margin: 12px 0 4px; }
-  input[type=text], input[type=password], select { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
-  .check { font-weight: 400; display: flex; gap: 8px; align-items: center; margin-top: 8px; }
-  .status { margin-top: 12px; font-weight: 600; min-height: 1.5em; }
-  .ok { color: var(--accent); } .err { color: var(--bad); }
-  pre { overflow-x: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: .85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-  a { color: var(--accent); }
+  html { background: var(--bg); scroll-behavior: smooth; scroll-padding-top: 80px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--red); color: #fff; }
+  .top { position: sticky; z-index: 10; top: 0; height: 64px; padding: 0 var(--gut); display: flex; align-items: center; justify-content: space-between; background: rgba(7,8,10,.92); border-bottom: 1px solid var(--line); }
+  .brand img { display: block; height: 30px; width: auto; transform: translateY(-6px); }
+  .rail { display: flex; gap: 6px; }
+  .rail a { font: 600 12px/1 var(--cond); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); text-decoration: none; padding: 10px 12px; display: flex; gap: 8px; transition: color .3s; }
+  .rail a i, .eyebrow i { font: 500 11px/1 var(--mono); font-style: normal; color: var(--muted); letter-spacing: 0; }
+  .rail a:hover { color: var(--text); }
+  main { max-width: 1240px; margin: 0 auto; padding: 0 var(--gut) 64px; }
+  .hero { padding: clamp(48px, 9vw, 110px) 0 clamp(36px, 5vw, 64px); max-width: 46rem; }
+  .step { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px clamp(28px, 6vw, 88px); padding: clamp(36px, 5vw, 64px) 0; border-top: 1px solid var(--line-2); }
+  .eyebrow { margin: 0 0 18px; font: 600 13px/1 var(--cond); letter-spacing: .24em; text-transform: uppercase; color: var(--red-2); display: flex; align-items: center; gap: 12px; }
+  .eyebrow::before { content: ""; width: 28px; height: 2px; background: var(--red); }
+  h1, h2 { margin: 0 0 20px; font-family: var(--cond); font-weight: 800; text-transform: uppercase; line-height: .9; letter-spacing: -.005em; text-wrap: balance; }
+  h1 { font-size: clamp(60px, 9vw, 124px); } h2 { font-size: clamp(40px, 4.6vw, 64px); }
+  p { margin: 0 0 14px; color: var(--text-2); } .lead { font-size: clamp(18px, 1.55vw, 22px); line-height: 1.38; color: var(--text); font-weight: 500; }
+  .muted { color: var(--muted); font-size: 15px; }
+  strong { color: var(--text); font-weight: 600; } code { font: 500 .88em var(--mono); color: var(--text); }
+  .figs { list-style: none; margin: 28px 0 0; padding: 0; display: flex; flex-wrap: wrap; border-top: 1px solid var(--line-2); }
+  .figs li { flex: 1 1 8rem; padding: 14px 18px 0 0; display: flex; flex-direction: column; gap: 4px; }
+  .figs b { font: 700 clamp(22px, 2.2vw, 32px)/1 var(--cond); letter-spacing: .02em; white-space: nowrap; }
+  .figs span { font: 500 12px/1.35 var(--mono); color: var(--muted); }
+  .warn { background: var(--red-soft); border-top: 2px solid var(--red); padding: 22px 24px; margin-bottom: clamp(36px, 5vw, 64px); }
+  .warn h2 { font-size: 28px; margin-bottom: 12px; } .warn ul { margin: 0; padding-left: 20px; color: var(--text-2); } .warn li + li { margin-top: 6px; } .warn p { margin: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 14px; align-items: center; }
+  button { font: 700 17px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; border: 1px solid var(--red); border-radius: 0; padding: 14px 22px; min-height: 46px; cursor: pointer; background: var(--red); color: #fff; transition: background .2s, border-color .2s; }
+  button:hover { background: #c40000; border-color: #c40000; }
+  button.second { background: transparent; color: var(--text); border-color: var(--line-2); } button.second:hover { border-color: var(--text); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--red-2); outline-offset: 3px; }
+  label { display: block; font: 600 13px/1.2 var(--cond); letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); margin: 0 0 8px; }
+  input[type=text], input[type=password], select { width: 100%; min-height: 46px; font: 500 16px var(--font); color: var(--text); background: var(--panel); border: 1px solid var(--line-2); border-radius: 0; padding: 10px 12px; margin-bottom: 18px; }
+  .check { font: 400 15px var(--font); letter-spacing: 0; text-transform: none; display: flex; gap: 8px; align-items: center; margin: -8px 0 20px; } .check input { accent-color: var(--red); }
+  .choices { border: 0; padding: 0; margin: 0; } .choices legend { padding: 0; font: 600 13px/1.2 var(--cond); letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); margin-bottom: 8px; }
+  .choice { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; padding: 14px; margin: 0; border: 1px solid var(--line-2); border-bottom-width: 0; letter-spacing: 0; text-transform: none; cursor: pointer; background: var(--panel); }
+  .choice:last-child { border-bottom-width: 1px; } .choice:has(input:checked) { background: var(--red-soft); box-shadow: inset 3px 0 var(--red); }
+  .choice input { grid-row: span 2; accent-color: var(--red); margin: 4px 0 0; } .choice b { font: 700 20px/1.1 var(--cond); color: var(--text); letter-spacing: .02em; } .choice span { font: 400 15px/1.4 var(--font); color: var(--text-2); }
+  .status { font-weight: 600; min-height: 1.5em; color: var(--text); } .ok { color: var(--ok); } .err { color: var(--red-2); }
+  pre { background: var(--panel); border: 1px solid var(--line); padding: 12px 14px; font: 500 12.5px/1.5 var(--mono); color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+  a { color: var(--text); text-decoration-color: var(--red); text-underline-offset: 3px; }
+  footer { border-top: 1px solid var(--line-2); padding-top: 24px; display: flex; gap: 16px; align-items: flex-start; } footer img { width: 24px; height: 24px; } footer p { margin: 0; max-width: 60rem; }
   [hidden] { display: none !important; }
+  @media (max-width: 820px) { .step { grid-template-columns: minmax(0, 1fr); } .rail a span { display: none; } .rail a { padding: 14px 10px; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
 </style>
 </head>
 <body>
+<header class="top">
+  <a class="brand" href="https://rebot.spinup.fail/"><img src="brand/rebot-wordmark.svg" width="1500" height="410" alt="Rebot"></a>
+  <nav class="rail" aria-label="Steps">
+    <a href="#install" aria-label="Install"><i>01</i><span>Install</span></a>
+    <a href="#radio" aria-label="Bind"><i>02</i><span>Bind</span></a>
+    <a href="#low-power" aria-label="Low power"><i>03</i><span>Low power</span></a>
+  </nav>
+</header>
 <main>
-  <h1>ReBot flasher</h1>
-  <p class="muted">Turns a bare ESP32-S3 into an ExpressLRS receiver and motor controller for a small combat robot. No radio chip.</p>
+  <section class="hero">
+    <p class="eyebrow">ESP32-S3 · ExpressLRS · DShot</p>
+    <h1>Flasher</h1>
+    <p class="lead">Turns a bare ESP32-S3 into the robot's radio receiver and motor controller. No radio chip.</p>
+    <ul class="figs">
+      <li><b>250 Hz</b><span>ExpressLRS 3.x or 4.x</span></li>
+      <li><b>4×</b><span>motors, DShot</span></li>
+      <li><b>1 in 8</b><span>packets received in low power</span></li>
+    </ul>
+  </section>
 
   <section id="unsupported" class="warn" hidden>
     <h2>This browser cannot reach USB devices</h2>
@@ -47,59 +97,74 @@
   <section class="warn">
     <h2>Before you start</h2>
     <ul>
-      <li><strong>Experimental.</strong> The low power mode has been tested on a PC only, never on a robot.</li>
+      <li><strong>Experimental.</strong> Low power has been tested on a PC only, never on a robot.</li>
       <li><strong>The board gets hot.</strong> 91 °C was measured inside the chip while it searched for a radio, and it was still rising. Fit a heatsink and stay with it.</li>
       <li><strong>Disconnect the battery and take the weapon off.</strong> Never connect the ESC's <code>+</code> wire to the board: it is battery voltage.</li>
     </ul>
   </section>
 
-  <section>
-    <h2>1. Connect the board</h2>
-    <p>Any ESP32-S3 board with at least 2 MB of flash and its own USB port, with a USB <strong>data</strong> cable.</p>
-    <p class="muted">Not in the list? Hold BOOT while plugging it in.</p>
-  </section>
-
-  <section>
-    <h2>2. Install</h2>
-    <p>Pick the port named <em>USB JTAG/serial debug unit</em>.</p>
-    <div class="row">
-      <esp-web-install-button manifest="manifest-install.json">
-        <button slot="activate">Install on a new board</button><span slot="unsupported"></span><span slot="not-allowed">Open this page over HTTPS.</span>
-      </esp-web-install-button>
-      <esp-web-install-button manifest="manifest-update.json">
-        <button slot="activate" class="second">Update, keep settings</button><span slot="unsupported"></span><span slot="not-allowed">Open this page over HTTPS.</span>
-      </esp-web-install-button>
+  <section class="step" id="install">
+    <div>
+      <p class="eyebrow"><i>01</i> Install</p>
+      <h2>Put it on the board</h2>
+      <p class="lead">Any ESP32-S3 with at least 2 MB of flash and its own USB port, on a USB data cable.</p>
     </div>
-    <p class="muted">Installing on a new board erases the binding and all settings. Close the installer's window before step 3.</p>
+    <div>
+      <p>Pick the port named <strong>USB JTAG/serial debug unit</strong>. Not in the list? Hold BOOT while plugging the board in.</p>
+      <div class="row">
+        <esp-web-install-button manifest="manifest-install.json">
+          <button slot="activate">Install on a new board</button><span slot="unsupported"></span><span slot="not-allowed">Open this page over HTTPS.</span>
+        </esp-web-install-button>
+        <esp-web-install-button manifest="manifest-update.json">
+          <button slot="activate" class="second">Update, keep settings</button><span slot="unsupported"></span><span slot="not-allowed">Open this page over HTTPS.</span>
+        </esp-web-install-button>
+      </div>
+      <p class="muted">Installing on a new board erases the binding and all settings. Close the installer's window before the next step.</p>
+    </div>
   </section>
 
-  <section>
-    <h2>3. Bind to your radio</h2>
-    <label for="phrase">Binding phrase, the same as in the radio</label>
-    <input id="phrase" type="password" autocomplete="off" spellcheck="false">
-    <label class="check"><input id="show" type="checkbox"> Show it</label>
-    <label for="version">ExpressLRS version of the radio</label>
-    <select id="version"><option value="3">3.x</option><option value="4">4.x</option></select>
-    <div class="row"><button id="bind">Save to the board</button><button id="clear" class="second">Forget binding</button></div>
-    <div id="bindStatus" class="status" role="status"></div>
-    <p class="muted">The phrase goes from this page to the board over USB and nowhere else. The board stores the key made from it, not the phrase. Set the radio to 250 Hz, Wide switches, telemetry 1:64.</p>
+  <section class="step" id="radio">
+    <div>
+      <p class="eyebrow"><i>02</i> Bind</p>
+      <h2>Match your radio</h2>
+      <p class="lead">Set the radio to 250 Hz, Wide switches, telemetry 1:128.</p>
+      <p class="muted">The phrase goes from this page to the board over USB and nowhere else. The board stores the key made from it, not the phrase.</p>
+    </div>
+    <div>
+      <label for="phrase">Binding phrase, the same as in the radio</label>
+      <input id="phrase" type="password" autocomplete="off" spellcheck="false">
+      <label class="check"><input id="show" type="checkbox"> Show it</label>
+      <label for="version">ExpressLRS version of the radio</label>
+      <select id="version"><option value="3">3.x</option><option value="4">4.x</option></select>
+      <div class="row"><button id="bind">Save to the board</button><button id="clear" class="second">Forget binding</button></div>
+      <div id="bindStatus" class="status" role="status"></div>
+    </div>
   </section>
 
-  <section>
-    <h2>4. Low power mode</h2>
-    <p>With a good signal the board receives only some of the packets and sleeps through the rest. With a bad signal it receives everything.</p>
-    <label for="power">Mode</label>
-    <select id="power">
-      <option value="4 8 1">On: 1 packet in 4 when armed, 1 in 8 when not</option>
-      <option value="2 4 1">Half: 1 in 2 when armed, 1 in 4 when not</option>
-      <option value="1 1 0">Off: every packet, searches without pauses</option>
-    </select>
-    <div class="row"><button id="savePower">Save mode</button><button id="check" class="second">Check the board</button></div>
-    <div id="powerStatus" class="status" role="status"></div>
-    <pre id="report" hidden></pre>
+  <section class="step" id="low-power">
+    <div>
+      <p class="eyebrow"><i>03</i> Low power</p>
+      <h2>Run cooler</h2>
+      <p class="lead">With a good signal the board receives some of the packets and sleeps through the rest. After a miss it receives everything.</p>
+      <p>Test a new board with low power off first. Then a problem can only be the radio link.</p>
+    </div>
+    <div>
+      <fieldset class="choices"><legend>Mode</legend>
+        <label class="choice"><input type="radio" name="power" value="8 8 1 0" checked><b>Low power</b><span>1 packet in 8. Stick positions are at most 36 ms old with a good signal.</span></label>
+        <label class="choice"><input type="radio" name="power" value="8 8 1 1"><b>Coolest</b><span>The same, and the processor drops to 80 MHz while it waits. The least tested mode.</span></label>
+        <label class="choice"><input type="radio" name="power" value="4 8 1 0"><b>Quicker</b><span>1 packet in 4 while armed: at most 20 ms old. Slightly warmer.</span></label>
+        <label class="choice"><input type="radio" name="power" value="1 1 0 0"><b>Off</b><span>Every packet, and no pauses while searching. The hottest.</span></label>
+      </fieldset>
+      <div class="row"><button id="savePower">Save mode</button><button id="check" class="second">Check the board</button></div>
+      <div id="powerStatus" class="status" role="status"></div>
+      <pre id="report" hidden></pre>
+    </div>
   </section>
 
-  <p class="muted"><a href="https://github.com/Matheus3007/esp32-s3-elrs-receiver">Source and instructions</a>, GPL-3.0. Receiver by <a href="https://github.com/villimikko/esp32-s3-elrs-receiver">villimikko</a>. This page follows the flasher of <a href="https://github.com/HoarderSam/ChiplessLRS">ChiplessLRS</a> by HoarderSam. Installing uses <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>. Not affiliated with ExpressLRS.</p>
+  <footer>
+    <img src="brand/rebot-mark.svg" width="500" height="500" alt="">
+    <p class="muted"><a href="https://github.com/Matheus3007/esp32-s3-elrs-receiver">Source and instructions</a>, GPL-3.0. Receiver by <a href="https://github.com/villimikko/esp32-s3-elrs-receiver">villimikko</a>. This page follows the flasher of <a href="https://github.com/HoarderSam/ChiplessLRS">ChiplessLRS</a> by HoarderSam. Installing uses <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>. Not affiliated with ExpressLRS.</p>
+  </footer>
 </main>
 <script>
 (() => {
@@ -151,7 +216,7 @@
     say("bindStatus", "Binding forgotten.", "ok");
   });
   on("savePower", "powerStatus", async () => {
-    const r = (await session((ask) => ask("RBLOW " + $("power").value, (l) => l.startsWith("RBOK") || l.startsWith("RBERR"))))[0];
+    const r = (await session((ask) => ask("RBLOW " + document.querySelector("input[name=power]:checked").value, (l) => l.startsWith("RBOK") || l.startsWith("RBERR"))))[0];
     if (!r.startsWith("RBOK")) throw new Error("Not saved. The robot must be disarmed.");
     say("powerStatus", "Mode saved.", "ok");
   });

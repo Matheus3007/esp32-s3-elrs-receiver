@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Logs the chip temperature once a second and compares runs. Needs pyserial.
 
-  heat_log.py COM6 off1.csv --low "1 1 0" --room 24        15 minutes without low power
-  heat_log.py COM6 low1.csv --low "4 8 1" --room 24        the same with it
+  heat_log.py COM6 off1.csv --low "1 1 0 0" --room 24        15 minutes without low power
+  heat_log.py COM6 low1.csv --low "8 8 1 0" --room 24        the same with it
   heat_log.py compare off1.csv low1.csv ...
 
 Start every run with the board at room temperature: unplugged for 30 minutes. Start this first, then plug the board in.
@@ -12,7 +12,7 @@ At --limit (95 C) it stops the board. Never leave the board alone.
 import argparse, csv, re, sys, time
 
 MARKS = (1, 3, 5, 10, 15, 20, 30)
-FIELDS = ["s", "chip", "room", "state", "link", "hz", "every", "rx", "dec", "good", "missed", "slept", "boosts", "full", "link_ms", "tx", "gap_us", "frames", "reset"]
+FIELDS = ["s", "chip", "room", "state", "link", "hz", "every", "rx", "dec", "good", "missed", "slept", "boosts", "full", "link_ms", "tx", "gap_us", "frames", "slow", "reset"]
 
 
 def parse(line):
@@ -123,14 +123,14 @@ def compare(files):
             cells += f"{mean(near, 'chip') - near[0]['room']:9.1f}" if near else f"{'-':>9}"
         print(f"{name[-20:]:<20}{cells}{max(r['chip'] for r in rows) - rows[0]['room']:9.1f}  {rows[0]['chip'] - rows[0]['room']:+.0f}")
     print("\nWhile connected")
-    print(f"{'':<20}{'share':>9}{'rx on':>9}{'decoder':>9}{'good/s':>9}{'lost':>9}{'worst gap':>11}")
+    print(f"{'':<20}{'share':>9}{'rx on':>9}{'decoder':>9}{'80 MHz':>9}{'good/s':>9}{'lost':>9}{'worst gap':>11}")
     for name, rows in runs:
         up = [r for r in rows if r["link"]]
         if not up:
             print(f"{name[-20:]:<20}{'0 %':>9}   searching: receiver on {mean(rows, 'rx'):.0f} %")
             continue
         good, missed = sum(r["good"] for r in up), sum(r["missed"] for r in up)
-        print(f"{name[-20:]:<20}{100 * len(up) / len(rows):7.0f} %{mean(up, 'rx'):7.0f} %{mean(up, 'dec'):7.0f} %{good / len(up):9.0f}{100 * missed / max(good + missed, 1):7.1f} %{max(r['link_ms'] for r in up):8.0f} ms")
+        print(f"{name[-20:]:<20}{100 * len(up) / len(rows):7.0f} %{mean(up, 'rx'):7.0f} %{mean(up, 'dec'):7.0f} %{mean(up, 'slow'):7.0f} %{good / len(up):9.0f}{100 * missed / max(good + missed, 1):7.1f} %{max(r['link_ms'] for r in up):8.0f} ms")
     for name, rows in runs:
         if abs(rows[0]["chip"] - rows[0]["room"]) > 8:
             print(f"\n{name}: started {rows[0]['chip'] - rows[0]['room']:+.0f} C from room temperature. Do not compare it with the others.")
@@ -144,7 +144,7 @@ if __name__ == "__main__":
     p.add_argument("port")
     p.add_argument("file")
     p.add_argument("--room", type=float, required=True, help="room temperature, C")
-    p.add_argument("--low", help='low power setting for this run, for example "4 8 1"; stored on the board')
+    p.add_argument("--low", help='low power setting for this run, for example "8 8 1 0"; stored on the board')
     p.add_argument("--minutes", type=float, default=15)
     p.add_argument("--limit", type=int, default=95)
     p.add_argument("--keep-on", action="store_true", help="leave the board running at the end")

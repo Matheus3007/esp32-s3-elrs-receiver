@@ -15,10 +15,10 @@
 
 enum { LP_START = 64, LP_SWITCH = 16, LP_MIN = 8, LP_MAX = 256, LP_CALM = 64, LP_HOT = 85,           // slots; LP_HOT: C inside the chip
        LP_AWAKE_MS = 30000, LP_ON_MS = 15000, LP_OFF_MS = 15000, LP_LONG_MS = 30000, LP_LATER_MS = 120000, LP_MATCH_MS = 300000 };
-typedef struct { uint8_t armed, idle, search; } lp_cfg_t;                                            // armed: 1, 2 or 4. idle: 1, 2, 4 or 8. search: 1 rests
-#define LP_DEFAULTS {.armed = 4, .idle = 8, .search = 1}
+typedef struct { uint8_t armed, idle, search, clock; } lp_cfg_t;      // armed, idle: 1, 2, 4 or 8. search: 1 rests. clock: 1 is 80 MHz while waiting (cpu_clock.h)
+#define LP_DEFAULTS {.armed = 8, .idle = 8, .search = 1, .clock = 0}
 static inline bool lp_cfg_ok(const lp_cfg_t *c) {
-    return (c->armed == 1 || c->armed == 2 || c->armed == 4) && (c->idle == 1 || c->idle == 2 || c->idle == 4 || c->idle == 8) && c->search <= 1;
+    return (c->armed == 1 || c->armed == 2 || c->armed == 4 || c->armed == 8) && (c->idle == 1 || c->idle == 2 || c->idle == 4 || c->idle == 8) && c->search <= 1 && c->clock <= 1;
 }
 typedef struct {
     int every;              // receive one packet in this many
