@@ -5,9 +5,11 @@
 //
 // A task on core 1, above the decoder: core 0 switches its interrupts off while it records and replies. Each frame is started by the program, never repeated
 // by the hardware: if the program hangs, the ESCs see no signal and stop by themselves after 0.5 s. The link is judged here by the time of the last good packet.
+// Low power settings are here too: RBLOW armed idle search (low_power.h). RBLOG 1 prints a line per second (low_power_io.h).
 // Commands over USB: RB? | RBCH steer throttle weapon | RBREV steer throttle left right | RBESC left right weapon | RBMAX drive weapon | RBPOLES drive weapon
 #pragma once
 #include "robot.h"
+#include "low_power.h"
 #include "driver/rmt_tx.h"
 #include "driver/rmt_encoder.h"
 #include "driver/uart.h"
@@ -16,6 +18,7 @@ enum { ROBOT_T_PIN=2, ROBOT_LOST_MS=250, ROBOT_PERIOD_MS=2, ROBOT_CELLS=6 };
 static const uint8_t robot_pin[4]={4,5,6,7};
 static robot_cfg_t robot_cfg=ROBOT_DEFAULTS; static robot_t robot={.state=ROBOT_NO_LINK}; static esc_info_t robot_esc[4]; static uint32_t robot_esc_ms[4];
 static volatile int robot_chip; static int64_t robot_temp_at;                      // chip temperature, read by the receiver's core
+static lp_cfg_t lp_cfg=LP_DEFAULTS; static bool lp_logging;
 static unsigned robot_frames, robot_tx_errors, robot_t_ok, robot_t_bad; static const char *robot_fault="not started"; static TaskHandle_t robot_task; static int robot_late_max;
 static portMUX_TYPE robot_mux=portMUX_INITIALIZER_UNLOCKED;
 
@@ -48,7 +51,7 @@ static void robot_report(uint32_t now) {
     case 0: if (any) { type=0x08; n=crsf_battery(e,ROBOT_CELLS,b); } break;
     case 1: if (any) { type=0x0C; n=crsf_rpm(e,&robot_cfg,b); } break;
     case 2: type=0x0D; n=crsf_temp(e,robot_chip,b); break;
-    case 3: type=0x21; n=snprintf((char *)b,sizeof b,"%s %dC",robot_text[robot.state],robot_chip)+1; if (n>(int)sizeof b) n=sizeof b; break;       // shown as flight mode, on every EdgeTX version
+    case 3: type=0x21; n=(robot_chip>=LP_HOT ? snprintf((char *)b,sizeof b,"HOT %dC %s",robot_chip,robot_text[robot.state]) : snprintf((char *)b,sizeof b,"%s %dC",robot_text[robot.state],robot_chip))+1; if (n>(int)sizeof b) n=sizeof b; break;       // shown as flight mode, on every EdgeTX version
     }
     if (!n) return;
     f[0]=0xC8; f[1]=(uint8_t)(n+2); f[2]=type; memcpy(f+3,b,(size_t)n); f[n+3]=crsf_crc8(f+2,(unsigned)n+1); tlm_put(f,n+4);
@@ -76,14 +79,21 @@ static void robot_run(void *arg) {
     }
 }
 static void robot_start(void) {
-    nvs_handle_t h; robot_cfg_t c; size_t n=sizeof c;
-    if (nvs_open("elrs",NVS_READONLY,&h)==ESP_OK) { if (nvs_get_blob(h,"robot",&c,&n)==ESP_OK && n==sizeof c && robot_cfg_ok(&c)) robot_cfg=c; nvs_close(h); }
+    nvs_handle_t h; robot_cfg_t c; size_t n=sizeof c; lp_cfg_t p; size_t m=sizeof p;
+    if (nvs_open("elrs",NVS_READONLY,&h)==ESP_OK) { if (nvs_get_blob(h,"robot",&c,&n)==ESP_OK && n==sizeof c && robot_cfg_ok(&c)) robot_cfg=c;
+        if (nvs_get_blob(h,"power",&p,&m)==ESP_OK && m==sizeof p && lp_cfg_ok(&p)) lp_cfg=p;
+        nvs_close(h); }
     if (!robot_task && xTaskCreatePinnedToCore(robot_run,"robot",3072,NULL,6,&robot_task,1)!=pdPASS) { robot_task=NULL; robot_fault="no memory"; }
 }
 static bool robot_store(const robot_cfg_t *c) {
     nvs_handle_t h; if (robot.armed || !robot_cfg_ok(c) || nvs_open("elrs",NVS_READWRITE,&h)!=ESP_OK) return false;
     const bool ok=nvs_set_blob(h,"robot",c,sizeof *c)==ESP_OK && nvs_commit(h)==ESP_OK; nvs_close(h);
     if (ok) { portENTER_CRITICAL(&robot_mux); robot_cfg=*c; portEXIT_CRITICAL(&robot_mux); }
+    return ok;
+}
+static bool lp_store(const lp_cfg_t *c) {
+    nvs_handle_t h; if (robot.armed || !lp_cfg_ok(c) || nvs_open("elrs",NVS_READWRITE,&h)!=ESP_OK) return false;
+    const bool ok=nvs_set_blob(h,"power",c,sizeof *c)==ESP_OK && nvs_commit(h)==ESP_OK; nvs_close(h); if (ok) lp_cfg=*c;
     return ok;
 }
 static bool robot_command(const char *l) {
@@ -98,6 +108,11 @@ static bool robot_command(const char *l) {
         for (int k=0; k<4; k++) { const esc_info_t i=robot_esc[k]; if (i.ok && now-robot_esc_ms[k]<1000) n+=snprintf(s+n,sizeof s-(size_t)n," | %d: %d.%02dV %d.%02dA %dC %drpm",k+1,i.volt/100,i.volt%100,i.amp/100,i.amp%100,i.temp,robot_rpm(i.erpm,k&1 ? c.drive_poles : c.weapon_poles)); else n+=snprintf(s+n,sizeof s-(size_t)n," | %d: -",k+1); }
         ELRS_REPLY("%s\n",s); return true;
     }
+    if (!strcmp(l,"RBLOW?")) { ELRS_REPLY("RBL cfg armed=%d idle=%d search=%d\n",lp_cfg.armed,lp_cfg.idle,lp_cfg.search); return true; }
+    if (sscanf(l,"RBLOW %d %d %d",&a,&b,&d)==3) {
+        const lp_cfg_t p={(uint8_t)(a>0 && a<9 ? a : 0),(uint8_t)(b>0 && b<9 ? b : 0),(uint8_t)(d!=0)};
+        ELRS_REPLY(lp_store(&p) ? "RBOK saved\n" : "RBERR armed, or not: armed 1, 2, 4; idle 1, 2, 4, 8; search 0, 1\n"); return true; }
+    if (sscanf(l,"RBLOG %d",&a)==1) { lp_logging=a!=0; ELRS_REPLY("RBOK log=%d\n",(int)lp_logging); return true; }
     if (sscanf(l,"RBCH %d %d %d",&a,&b,&d)==3) { c.steer=(uint8_t)a; c.throttle=(uint8_t)b; c.weapon=(uint8_t)d; set=true; }
     else if (sscanf(l,"RBREV %d %d %d %d",&a,&b,&d,&e)==4) { c.rev_steer=a!=0; c.rev_throttle=b!=0; c.rev_left=d!=0; c.rev_right=e!=0; set=true; }
     else if (sscanf(l,"RBESC %d %d %d",&a,&b,&d)==3) { c.left=(uint8_t)a; c.right=(uint8_t)b; c.spin=(uint8_t)d; set=true; }

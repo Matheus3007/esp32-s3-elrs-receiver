@@ -7,6 +7,7 @@
 #include "elrs_lora.h"
 #include "rates.h"
 #include "crsf_frame.h"
+#include "low_power.h"
 
 // Encode an eight-byte SF6 long-interleaved packet. Parallel bit planes and
 // the four trailing padding bits follow ext/LoRa-Long-Interleaver/src/lora_li.
@@ -133,12 +134,14 @@ static bool prepare_stats(const history_t *h, int32_t slot, int64_t launch,
         h->snr_q4 < -127 || h->snr_q4 > 127) return false;
     int count = 64 - (slot - h->last_slot);
     unsigned good = __builtin_popcountll(h->valid & ((UINT64_C(1) << count)-1));
-    if (good < 12) return false;
+    // Low power: packets slept through on purpose are no losses. The transmitter may raise its power when this figure falls.
+    const int tried = lp_saved(&lp, slot) ? lp_tried(&lp, slot, h->denom) : 0;
+    if (tried ? good < 3 || good * 5 < (unsigned)tried : good < 12) return false;
     memset(pkt,0,8);
     pkt[1] = (h->ul_confirm ? 128 : 0) | STATS_INDEX;
     pkt[2] = -h->rssi;
     pkt[3] = ((h->model ^ elrs_model) & 63) == 0 ? 128 : 0;        // the radio warns on a mismatch, as with a real receiver
-    const unsigned expected = 64 - 64/h->denom, lq = (100*good + expected/2)/expected;
+    const unsigned expected = tried ? (unsigned)tried : 64 - 64/h->denom, lq = (100*good + expected/2)/expected;
     pkt[4] = lq > 100 ? 100 : lq;
     pkt[5] = (uint8_t)h->snr_q4;
     if (ota_ver < 4) { pkt[0] = 3; pkt[1] = 1; if (h->ul_confirm) pkt[4] |= 128; }       // PACKET_TYPE_TLM, ELRS_TELEMETRY_TYPE_LINK

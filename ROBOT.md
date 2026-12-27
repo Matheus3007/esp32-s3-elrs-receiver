@@ -2,7 +2,19 @@
 
 Based on villimikko's firmware for the ESP32-S3 (GPL-3.0). Added here: ExpressLRS 3.x, DShot, mixing, arming, failsafe and ESC telemetry.
 
-**Not yet run on hardware.** The logic is tested on a PC; the radio, the pins and the heat are not.
+**Experimental.** The logic is tested on a PC. An earlier build, without low power, ran on a board: motor signals were sent 500 times per second without errors, with no ESC connected. It did not hear a radio, and the chip reached 91 °C while searching, still rising. Nothing has been tried with a radio link, an ESC or a motor yet.
+
+To cool it down there is now a [low power mode](LOW_POWER.md), on by default and not yet run on a board.
+
+## Install
+
+`release/rebot-s3.bin` is the complete image. It erases the binding and settings:
+
+```
+esptool --chip esp32s3 -p COM6 write-flash 0x0 release/rebot-s3.bin
+```
+
+`release/rebot-s3-app.bin` at `0x10000` updates the program and keeps them. `web/` is a page that does the same from a browser, and also binds. See [Flasher page](#flasher-page).
 
 ## Wiring
 
@@ -39,6 +51,8 @@ Use 250 Hz on the radio. 500, 150 and 50 Hz are supported too; the F and D rates
 | `RBMAX drive weapon` | percent | `100 100` |
 | `RBPOLES drive weapon` | motor magnets, for the RPM display | `14 14` |
 
+`RBLOW` and `RBLOG` are in [LOW_POWER.md](LOW_POWER.md).
+
 ## How it behaves
 
 - Arm switch: **channel 5**, always. After power-on it must be seen OFF once.
@@ -50,4 +64,14 @@ Use 250 Hz on the radio. 500, 150 and 50 Hz are supported too; the F and D rates
 
 ## Tests
 
-`tests/robot_test.c`: motor logic. `tests/ota3/run.sh <ExpressLRS 3.5.5 folder>`: our side against the real 3.5.5 transmitter code. `tests/run.sh`: the original tests.
+`tests/robot_test.c`: motor logic. `tests/power_test.c`: low power. `tests/ota3/run.sh <ExpressLRS 3.5.5 folder>`: our side against the real 3.5.5 transmitter code. `tests/run.sh`: the original tests.
+
+## Flasher page
+
+To try it on your own computer, copy the images next to the page and open <http://localhost:8000> in Chrome or Edge:
+
+```
+mkdir -p /tmp/flasher && cp web/* release/*.bin /tmp/flasher && cd /tmp/flasher && python3 -m http.server
+```
+
+To publish it: merge to `main` and set GitHub, Settings, Pages, Source to "GitHub Actions". `.github/workflows/pages.yml` does the rest. The page is then public.

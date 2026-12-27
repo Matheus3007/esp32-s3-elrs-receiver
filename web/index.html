@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReBot flasher</title>
+<meta name="description" content="Install the ReBot receiver and motor controller on an ESP32-S3 from the browser, and set its binding phrase.">
+<!-- Exact version on purpose: this page handles the binding phrase. -->
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+  :root { --bg:#f6f7f5; --panel:#fff; --line:#d5dad3; --text:#1b211d; --muted:#58635c; --accent:#0b6b4f; --accent-ink:#fff; --bad:#b3261e; --warn:#fff3dc; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121614; --panel:#1a201d; --line:#323b36; --text:#e6ebe7; --muted:#9caaa2; --accent:#4cc79d; --accent-ink:#06231a; --bad:#ff8a80; --warn:#33290f; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 1.7rem; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 0 0 8px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 16px 0; }
+  p, ul { margin: 8px 0; } ul { padding-left: 20px; }
+  .muted { color: var(--muted); font-size: .93rem; }
+  .warn { background: var(--warn); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; align-items: center; }
+  button { font: inherit; font-weight: 600; border: 1px solid var(--accent); border-radius: 8px; padding: 9px 16px; cursor: pointer; background: var(--accent); color: var(--accent-ink); }
+  button.second { background: transparent; color: var(--text); border-color: var(--line); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  label { display: block; font-weight: 600; margin: 12px 0 4px; }
+  input[type=text], input[type=password], select { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+  .check { font-weight: 400; display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .status { margin-top: 12px; font-weight: 600; min-height: 1.5em; }
+  .ok { color: var(--accent); } .err { color: var(--bad); }
+  pre { overflow-x: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: .85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  a { color: var(--accent); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ReBot flasher</h1>
+  <p class="muted">Turns a bare ESP32-S3 into an ExpressLRS receiver and motor controller for a small combat robot. No radio chip.</p>
+
+  <section id="unsupported" class="warn" hidden>
+    <h2>This browser cannot reach USB devices</h2>
+    <p>Open this page in Chrome, Edge or Opera on a computer.</p>
+  </section>
+
+  <section class="warn">
+    <h2>Before you start</h2>
+    <ul>
+      <li><strong>Experimental.</strong> The low power mode has been tested on a PC only, never on a robot.</li>
+      <li><strong>The board gets hot.</strong> 91 °C was measured inside the chip while it searched for a radio, and it was still rising. Fit a heatsink and stay with it.</li>
+      <li><strong>Disconnect the battery and take the weapon off.</strong> Never connect the ESC's <code>+</code> wire to the board: it is battery voltage.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>1. Connect the board</h2>
+    <p>Any ESP32-S3 board with at least 2 MB of flash and its own USB port, with a USB <strong>data</strong> cable.</p>
+    <p class="muted">Not in the list? Hold BOOT while plugging it in.</p>
+  </section>
+
+  <section>
+    <h2>2. Install</h2>
+    <p>Pick the port named <em>USB JTAG/serial debug unit</em>.</p>
+    <div class="row">
+      <esp-web-install-button manifest="manifest-install.json">
+        <button slot="activate">Install on a new board</button><span slot="unsupported"></span><span slot="not-allowed">Open this page over HTTPS.</span>
+      </esp-web-install-button>
+      <esp-web-install-button manifest="manifest-update.json">
+        <button slot="activate" class="second">Update, keep settings</button><span slot="unsupported"></span><span slot="not-allowed">Open this page over HTTPS.</span>
+      </esp-web-install-button>
+    </div>
+    <p class="muted">Installing on a new board erases the binding and all settings. Close the installer's window before step 3.</p>
+  </section>
+
+  <section>
+    <h2>3. Bind to your radio</h2>
+    <label for="phrase">Binding phrase, the same as in the radio</label>
+    <input id="phrase" type="password" autocomplete="off" spellcheck="false">
+    <label class="check"><input id="show" type="checkbox"> Show it</label>
+    <label for="version">ExpressLRS version of the radio</label>
+    <select id="version"><option value="3">3.x</option><option value="4">4.x</option></select>
+    <div class="row"><button id="bind">Save to the board</button><button id="clear" class="second">Forget binding</button></div>
+    <div id="bindStatus" class="status" role="status"></div>
+    <p class="muted">The phrase goes from this page to the board over USB and nowhere else. The board stores the key made from it, not the phrase. Set the radio to 250 Hz, Wide switches, telemetry 1:64.</p>
+  </section>
+
+  <section>
+    <h2>4. Low power mode</h2>
+    <p>With a good signal the board receives only some of the packets and sleeps through the rest. With a bad signal it receives everything.</p>
+    <label for="power">Mode</label>
+    <select id="power">
+      <option value="4 8 1">On: 1 packet in 4 when armed, 1 in 8 when not</option>
+      <option value="2 4 1">Half: 1 in 2 when armed, 1 in 4 when not</option>
+      <option value="1 1 0">Off: every packet, searches without pauses</option>
+    </select>
+    <div class="row"><button id="savePower">Save mode</button><button id="check" class="second">Check the board</button></div>
+    <div id="powerStatus" class="status" role="status"></div>
+    <pre id="report" hidden></pre>
+  </section>
+
+  <p class="muted"><a href="https://github.com/Matheus3007/esp32-s3-elrs-receiver">Source and instructions</a>, GPL-3.0. Receiver by <a href="https://github.com/villimikko/esp32-s3-elrs-receiver">villimikko</a>. This page follows the flasher of <a href="https://github.com/HoarderSam/ChiplessLRS">ChiplessLRS</a> by HoarderSam. Installing uses <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>. Not affiliated with ExpressLRS.</p>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const MAX_LINE = 127;             // the board reads lines of up to 127 bytes
+  const buttons = ["bind", "clear", "savePower", "check"].map($);
+  if (!("serial" in navigator)) { $("unsupported").hidden = false; buttons.forEach((b) => (b.disabled = true)); return; }
+  $("show").addEventListener("change", (e) => { $("phrase").type = e.target.checked ? "text" : "password"; });
+  const say = (id, text, kind) => { $(id).textContent = text; $(id).className = "status " + (kind || ""); };
+
+  // Opens the port and gives `work` a function ask(command, accept): sends a line, resolves with the first answer that accept() takes, plus what came just after.
+  async function session(work, restart) {
+    let port;
+    try { port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] }); } catch { throw new Error("No port chosen."); }
+    try { await port.open({ baudRate: 115200 }); } catch { throw new Error("The port is in use. Close the installer's window or any serial monitor, then try again."); }
+    const reader = port.readable.getReader(), writer = port.writable.getWriter(), text = new TextDecoder(); let lines = [], rest = "";
+    const reading = (async () => { try { for (;;) { const { value, done } = await reader.read(); if (done) break;
+      rest += text.decode(value, { stream: true }); const parts = rest.split("\n"); rest = parts.pop().slice(-4096); lines.push(...parts.map((l) => l.trim())); } } catch {} })();
+    const ask = async (command, accept) => {
+      lines = [];
+      for (let i = 0; i < 4; i++) {        // the board may still be starting
+        await writer.write(new TextEncoder().encode(command + "\n"));
+        for (let t = 0; t < 15; t++) { await sleep(100); if (lines.some(accept)) { await sleep(200); return lines.slice(lines.findIndex(accept)); } }
+      }
+      throw new Error("The board did not answer. Is this firmware on it (step 2)? Unplug it, plug it in again and retry.");
+    };
+    try { const result = await work(ask); if (restart) { await port.setSignals({ dataTerminalReady: false, requestToSend: true }); await sleep(100); await port.setSignals({ requestToSend: false }); } return result; }
+    finally { try { await reader.cancel(); } catch {} await reading; reader.releaseLock(); writer.releaseLock(); try { await port.close(); } catch {} }
+  }
+  const on = (id, status, work) => $(id).addEventListener("click", async () => {
+    buttons.forEach((b) => (b.disabled = true)); say(status, "Choose the board's port.");
+    try { await work(); } catch (e) { say(status, e.message, "err"); } finally { buttons.forEach((b) => (b.disabled = false)); }
+  });
+  const bindReply = (l) => l.startsWith("OK ") || l.startsWith("ERR");
+
+  on("bind", "bindStatus", async () => {
+    const phrase = $("phrase").value.trim(), command = "BIND " + phrase;
+    if (!phrase || phrase === "-") throw new Error("Enter the binding phrase first.");
+    if (/[\r\n]/.test(phrase) || new TextEncoder().encode(command).length > MAX_LINE) throw new Error("That phrase is too long for the board.");
+    await session(async (ask) => {
+      const v = (await ask("TXVER " + $("version").value, (l) => l.startsWith("TXOK") || l.startsWith("TXERR")))[0]; if (!v.startsWith("TXOK")) throw new Error("The board could not save the version (" + v + ").");
+      const b = (await ask(command, bindReply))[0]; if (!b.startsWith("OK")) throw new Error("The board could not save the binding (" + b + ").");
+    }, true);
+    say("bindStatus", "Saved. If it does not connect, unplug the board and plug it in again.", "ok");
+  });
+  on("clear", "bindStatus", async () => {
+    if (!confirm("Forget the binding on this board?")) { say("bindStatus", ""); return; }
+    await session(async (ask) => { const b = (await ask("BIND -", bindReply))[0]; if (!b.startsWith("OK")) throw new Error("The board could not clear it (" + b + ")."); }, true);
+    say("bindStatus", "Binding forgotten.", "ok");
+  });
+  on("savePower", "powerStatus", async () => {
+    const r = (await session((ask) => ask("RBLOW " + $("power").value, (l) => l.startsWith("RBOK") || l.startsWith("RBERR"))))[0];
+    if (!r.startsWith("RBOK")) throw new Error("Not saved. The robot must be disarmed.");
+    say("powerStatus", "Mode saved.", "ok");
+  });
+  on("check", "powerStatus", async () => {
+    const all = await session(async (ask) => [...await ask("RB?", (l) => l.startsWith("RBS ") && l.includes("chip=")), ...await ask("RBLOW?", (l) => l.startsWith("RBL cfg")), ...await ask("TXVER?", (l) => l.startsWith("TXS elrs="))]);
+    const chip = /chip=(-?\d+)C/.exec(all[0]), link = /link_ms=(-?\d+)/.exec(all[0]), ms = link ? Number(link[1]) : -1;
+    say("powerStatus", `Chip ${chip ? chip[1] : "?"} °C, ` + (ms < 0 ? "no radio heard since power-on." : ms <= 250 ? "connected to the radio." : `last packet ${ms < 10000 ? ms + " ms" : Math.round(ms / 1000) + " s"} ago.`), ms >= 0 && ms <= 250 ? "ok" : "");
+    $("report").hidden = false; $("report").textContent = all.filter((l) => l.startsWith("RB") || l.startsWith("TXS")).join("\n");
+  });
+})();
+</script>
+</body>
+</html>

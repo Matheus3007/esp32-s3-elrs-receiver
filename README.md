@@ -1,5 +1,9 @@
 # Bare ESP32 ExpressLRS receiver
 
+> **This is a modified copy** of [villimikko/esp32-s3-elrs-receiver](https://github.com/villimikko/esp32-s3-elrs-receiver), changed in December 2026. Added for the
+> ESP32-S3: ExpressLRS 3.x, a motor controller for a combat robot ([ROBOT.md](ROBOT.md)), a low power mode ([LOW_POWER.md](LOW_POWER.md)) and a flasher page. The
+> rest of this page is villimikko's and describes the original.
+
 **▶ Watch the video: ["We" Made an ESP32 Talk Back to ExpressLRS](https://youtu.be/-Q_I4WU8P2A)** (14 min)
 
 Bare ESP32-S3, classic ESP32 and ESP32-C3 chips (and, as a demonstration, the ESP8266) working as **ExpressLRS 2.4 GHz receivers, with no LoRa chip**. They decode stock ELRS 4.0

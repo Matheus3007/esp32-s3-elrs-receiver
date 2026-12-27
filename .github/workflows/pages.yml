@@ -1,0 +1,40 @@
+# Publishes web/ and release/ as the flasher page. Runs on main only. GitHub Pages must be on: Settings > Pages > Source: GitHub Actions.
+# After HoarderSam's workflow for ChiplessLRS (GPL-3.0).
+name: Web flasher
+
+on:
+  push:
+    branches: [main]
+    paths: [web/**, release/**, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # the version names the commit that last changed release/
+      - name: Put the page together
+        run: |
+          mkdir _site
+          cp web/*.html web/*.json release/*.bin _site/
+          version="$(git log -1 --format=%cs-%h -- release)"
+          sed -i "s/__VERSION__/${version}/" _site/manifest-*.json
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -130,9 +130,9 @@ static __attribute__((noinline)) void clean_poll(void) {
     }
     if (!strcmp(l,"TXMISS?")) {     // where the missing packets went (lost.h), then cleared
         const int64_t now=esp_timer_get_time(); char o[420]; int n=snprintf(o,sizeof o,
-            "TXS miss ms=%d good=%u ratio=%d | notrec tlm=%u reply=%u serial=%u idle=%u tune=%u whole=%u late=%u other=%u | rec tlm=%u quiet=%u half=%u whole=%u begun=%u | drops=%u level=%d\nTXS missat pos",
+            "TXS miss ms=%d good=%u ratio=%d | notrec tlm=%u reply=%u serial=%u idle=%u tune=%u whole=%u late=%u other=%u lowpower=%u | rec tlm=%u quiet=%u half=%u whole=%u begun=%u | drops=%u level=%d\nTXS missat pos",
             (int)((now-lost.since)/1000),lost.good,combo.rx.denom,lost.gap_tlm,lost.gap[LOST_REPLY],lost.gap[LOST_SERIAL],lost.gap[LOST_IDLE],lost.gap[LOST_TUNE],lost.gap[LOST_WHOLE],
-            lost.gap[LOST_LATE],lost.gap[LOST_OTHER],lost.tlm,lost.quiet,lost.half,lost.whole,lost.begun,dual.dbg_reset-lost.resets,lost_usual);
+            lost.gap[LOST_LATE],lost.gap[LOST_OTHER],lost.gap[LOST_SAVED],lost.tlm,lost.quiet,lost.half,lost.whole,lost.begun,dual.dbg_reset-lost.resets,lost_usual);
         for (int i=0; i<4; i++) n+=snprintf(o+n,sizeof o-n," %u",lost.pos[i]);
         ELRS_REPLY("%s",o); n=snprintf(o,sizeof o," sec");
         for (int i=0; i<16; i++) n+=snprintf(o+n,sizeof o-n," %u",lost.sec[i]);
