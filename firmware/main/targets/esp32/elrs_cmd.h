@@ -1279,6 +1279,7 @@ static void elrs_dual_run(unsigned count, unsigned uid, unsigned rate, bool auto
                 t_ref = hold.t_ref + hold_drift((int32_t)((tw0 - hold.t_last) / rp->us)) + shift;
             }
         }
+        gen_check_lost(locked || held);
         if (combo.active && lp_searching(tw0, locked || phase, !bind_run && split_mode)) { cpu_wait(0, true); vTaskDelay(5); cpu_wait(0, false); rate_t += esp_timer_get_time() - tw0; continue; }
         if (combo.active && locked && !held && combo_slot(t_ref, n_ref, idx_ref)) { elrs_tuned_mhz = 0; lost_why = LOST_REPLY; continue; }
         if (rp->slow) {
@@ -1405,7 +1406,7 @@ static void elrs_dual_run(unsigned count, unsigned uid, unsigned rate, bool auto
                 if (locked && clean_skip && e > t_start-(int)clean_lat+30) { clean_skipped++; lost_why = s3_full != tuned_fully ? LOST_TUNE : LOST_LATE; continue; }   /* too late: take the next slot */
             }
 #ifdef ELRS_STAGE1_SIMD
-            if (rx_resting) { elrs_wait_until(t_start-(int)clean_lat-rx_rest_lead); rx_wake(); }
+            if (rx_resting) { if (locked && !held && combo.active) gen_rest(t_start-(int)clean_lat-rx_rest_lead); elrs_wait_until(t_start-(int)clean_lat-rx_rest_lead); rx_wake(); }
 #endif
             elrs_wait_until(t_start-(clean_exact ? (int)clean_lat : 0));
             clean_time(3, (int)(esp_timer_get_time()-(t_start-(int)clean_lat)));

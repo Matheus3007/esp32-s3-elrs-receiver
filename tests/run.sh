@@ -20,6 +20,7 @@ gcc -O2 -Wall -Wno-unused-function -I"$out" -I../firmware-classic/main/elrs -I..
 # heat: which settings are cooler, and how weak a signal may be for half recordings (LOW_POWER.md)
 gcc -O2 -Wall -I../firmware/main/targets/esp32 power_test.c -o "$out/power" && "$out/power" || status=1
 gcc -O2 -Wall -Iclock_stub -I../firmware/main/targets/esp32 clock_test.c -o "$out/clock" && "$out/clock" || status=1
+gcc -O2 -Wall -Wno-unused-function -Wno-unused-variable -I../firmware/main/targets/esp32 gen_test.c -o "$out/gen" && "$out/gen" || status=1
 gcc -O2 -w -I../firmware/main/targets/esp32 heat_sim.c -o "$out/heat" -lm && "$out/heat" || status=1
 gcc -O2 -ffast-math -w $C range_test.c ../firmware-classic/main/elrs/elrs_lora.c -o "$out/range" -lm && "$out/range" || status=1
 rm -r "$out"; exit $status

@@ -122,6 +122,9 @@ else()
     target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=chip_v7_set_chan_ana")
 endif()
 
+if(IDF_TARGET STREQUAL "esp32s3")      # targets/esp32/low_power_io.h: no drift correction while the radio is off
+    target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=phy_param_track_tot")
+endif()
 include("common/rx_calibration_link.cmake")
 
 if(IDF_TARGET STREQUAL "esp32s3" OR IDF_TARGET STREQUAL "esp32c3")

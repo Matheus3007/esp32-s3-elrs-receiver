@@ -11,30 +11,32 @@
 #include <stdlib.h>
 #include <string.h>
 #include "low_power.h"
+#include "gen_rest.h"
 enum { SAMPLES = 4000 };
 static int failed;
 static void check(bool ok, const char *what) { printf("%s  %s\n", ok ? "ok    " : "FAILED", what); failed += !ok; }
 static uint64_t rs = 88172645463325252ull;
 static double uni(void) { rs ^= rs << 13; rs ^= rs >> 7; rs ^= rs << 17; return (double)(rs * 2685821657736338717ull >> 11) / 9007199254740992.; }
+static double uni2(void) { static unsigned long long r = 99; r ^= r << 13; r ^= r >> 7; r ^= r << 17; return (r >> 11) / 9007199254740992.; }      // apart, so that the other draws stay the same
 static double in(double a, double b) { return a + (b - a) * uni(); }
 
 // 1. Packets: how many are received, and how old the stick values are
-typedef struct { double rec, reply, avg, max; } link_t;        // received and replies per second; age in ms
+typedef struct { double rec, reply, avg, max, gap[20]; } link_t;        // received and replies per second; age in ms; pauses per second, by length in slots
 static link_t link_run(int every, int denom, int us, int loss) {
     lp_t s = {.fresh = true, .penalty = LP_MIN}; const lp_in_t p = {.every = every, .denom = denom, .reply = denom ? 1 : 0, .hop = 2, .hop0 = -7}; enum { N = 200000 };
-    int32_t plan = -1, pend = -1, last = 0; bool good = false; long rec = 0, rep = 0, sum = 0; int max = 0; srand(7);
+    int32_t plan = -1, pend = -1, last = 0; bool good = false; long rec = 0, rep = 0, sum = 0, gap[20] = {0}; int max = 0, from = 0; srand(7);
     for (int32_t n = 0; n < N; n++) {
         if (pend >= 0) { if (good) last = pend; lp_result(&s, pend, denom, good, false); pend = -1; }
         if (plan < n) plan = lp_plan(&s, &p, n);
         const bool lost = rand() % 100 < loss;
-        if (plan == n && !lp_listens(n, denom)) { s.sent = n; pend = n; good = !lost; if (n > 2000) rec++; }
+        if (plan == n && !lp_listens(n, denom)) { s.sent = n; pend = n; good = !lost; if (n > 2000) { rec++; gap[n - from < 19 ? n - from : 19]++; } from = n; }
         if (n > 2000) { rep += lp_listens(n, denom); const int a = n - last; sum += a; if (a > max) max = a; }
     }
-    const double sec = (N - 2000) * us * 1e-6; return (link_t){rec / sec, rep / sec, sum * us / 1000. / (N - 2000), max * us / 1000.};
+    const double sec = (N - 2000) * us * 1e-6; link_t l = {rec / sec, rep / sec, sum * us / 1000. / (N - 2000), max * us / 1000.}; for (int i = 0; i < 20; i++) l.gap[i] = gap[i] / sec; return l;
 }
 
 // 2. Current, mA. One draw of everything that is not known.
-typedef struct { double clocks, volt, act, robot, stage1, decode, pll, board, txlow, room, more, duty, spin; } draw_t;
+typedef struct { double clocks, volt, act, robot, stage1, decode, pll, board, txlow, room, more, duty, spin, wake; } draw_t;
 static draw_t draw(void) {
     return (draw_t){.clocks = uni(),            // peripheral clocks: none (0) to all (1), the datasheet's two columns
         .volt = in(1, 1.1),                     // slow clock at the voltage of the fast one: up to 10 % more than the table
@@ -43,21 +45,26 @@ static draw_t draw(void) {
         .stage1 = in(100, 700), .decode = in(300, 3000),        // us per packet: first filter; decoder (it keeps up with 500 Hz, so below 2 ms there and 4 here)
         .pll = in(0, 35),                       // of the receiver's 55 mA: what stays on between packets (the frequency generator)
         .board = in(0, 10), .txlow = in(116, 193),              // LED, regulator; sending at -15 to 9 dBm
-        .room = in(18, 28), .more = in(0, 12), .duty = in(.6, .95), .spin = in(.5, 1.5) };        // our board: how far from settled it was; search: receiver on, cores busy
+        .room = in(18, 28), .more = in(0, 12), .duty = in(.6, .95), .spin = in(.5, 1.5),        // our board: how far from settled it was; search: receiver on, cores busy
+        .wake = 200 * pow(40, uni2()) };        // us, 0.2 to 8 ms: the radio back from off
 }
 enum { RX = 55, TX = 340 };                     // 88 - 32.9: receiver on with idle cores; 802.11b at 21 dBm, the most it can draw
 static double idle(const draw_t *d, int mhz) {
     const double lo = mhz == 240 ? 32.9 : mhz == 80 ? 22.0 : 13.2, hi = mhz == 240 ? 47.6 : mhz == 80 ? 36.1 : 18.8;
     return (lo + (hi - lo) * d->clocks) * (mhz == 240 ? 1 : d->volt);
 }
-typedef struct { const char *name; int every, denom, us, mhz, rec_us; bool txlow, pll_off; link_t l; } mode_t_;
+typedef struct { const char *name; int every, denom, us, mhz, rec_us; bool txlow, pll_off; int gen; link_t l; } mode_t_;      // gen: 1, radio off between packets as gen_rest.h does it
 static double part[5];                          // of the last call: waiting, frequency generator, cores, receiver, replies
 static double current(const draw_t *d, const mode_t_ *m) {
     const double dec = m->us < 4000 ? .6 : 1, on = m->l.rec * (m->rec_us + 278) * 1e-6;        // awake 278 us before each recording
     const double awake = on + m->l.rec * (d->stage1 + d->decode) * dec * 1e-6 + m->l.reply * 5400e-6, slow = awake > 1 ? 0 : 1 - awake;      // a reply: 2.2 ms to prepare, 3.2 ms on the air
     const double busy = m->l.rec * (d->stage1 + d->decode + 60) * dec * 1e-6 + m->l.reply * 5400e-6;
+    double off = 0, back = 0;                    // share of time off, and coming back: receiver on, one core busy, 240 MHz
+    if (m->gen) { const gen_t g = {.wake = (int)d->wake, .uses = GEN_TRIAL};
+        for (int k = 1; k < 20; k++) { const int t = gen_off_time(&g, true, (int64_t)(k * m->us - m->rec_us - 278 - d->stage1 - d->decode)); if (t) { off += m->l.gap[k] * t * 1e-6; back += m->l.gap[k] * d->wake * 1e-6; } } }
     part[0] = d->board + idle(d, 240) * (1 - slow) + idle(d, m->mhz) * slow; part[1] = (m->pll_off ? 0 : d->pll) * (1 - on); part[2] = d->act * (busy + 500 * d->robot * 1e-6);
     part[3] = RX * on; part[4] = m->l.reply * 3200e-6 * ((m->txlow ? d->txlow : TX) - 33);
+    part[1] += back * (idle(d, 240) - idle(d, m->mhz) + d->act + RX) - off * d->pll;
     return part[0] + part[1] + part[2] + part[3] + part[4];
 }
 static double search_current(const draw_t *d, double share) {           // share: how much of the time it searches; the rest it rests
@@ -120,12 +127,12 @@ int main(int argc, char **argv) {
         {"every packet, 240 MHz", 1, 64, 4000, 240, 1024}, {"1 in 2", 2, 64, 4000, 240, 1024}, {"1 in 4", 4, 64, 4000, 240, 1024}, {"1 in 8", 8, 64, 4000, 240, 1024}, {"1 in 16", 16, 64, 4000, 240, 1024},
         {"1 in 8, whole packets", 8, 64, 4000, 240, 2048}, {"1 in 8, telemetry 1:128", 8, 128, 4000, 240, 1024}, {"the same at 80 MHz", 8, 128, 4000, 80, 1024}, {"the same at 40 MHz", 8, 128, 4000, 40, 1024},
         {"+ replies at low power", 8, 128, 4000, 40, 1024, true}, {"+ no replies at all", 8, 0, 4000, 40, 1024}, {"+ frequency gen. off", 8, 0, 4000, 40, 1024, false, true},
-        {"500 Hz, 1 in 16, 40 MHz", 16, 128, 2000, 40, 900}, {"every packet, 40 MHz", 1, 128, 4000, 40, 1024}, {"1 in 4, 40 MHz", 4, 128, 4000, 40, 1024}, {"every packet, tlm 1:128", 1, 128, 4000, 240, 1024} };
-    enum { M = sizeof m / sizeof *m, ALL = 0, IN2, IN4, IN8, IN16, WHOLE, T128, C80, C40, LOW, NOTX, NOPLL, F500, ALL40, IN4_40 };
+        {"500 Hz, 1 in 16, 40 MHz", 16, 128, 2000, 40, 900}, {"every packet, 40 MHz", 1, 128, 4000, 40, 1024}, {"1 in 4, 40 MHz", 4, 128, 4000, 40, 1024}, {"every packet, tlm 1:128", 1, 128, 4000, 240, 1024}, {"1 in 8, 40 MHz, radio off", 8, 128, 4000, 40, 1024, .gen = 1}, {"1 in 4, 40 MHz, radio off", 4, 128, 4000, 40, 1024, .gen = 1} };
+    enum { M = sizeof m / sizeof *m, ALL = 0, IN2, IN4, IN8, IN16, WHOLE, T128, C80, C40, LOW, NOTX, NOPLL, F500, ALL40, IN4_40, ALL128, GEN8, GEN4 };
     static double cur[M + 6][SAMPLES], deg[M + 6][SAMPLES];
     for (int i = 0; i < M; i++) m[i].l = link_run(m[i].every, m[i].denom, m[i].us, 0);
     mode_t_ zero240 = {.us = 4000, .mhz = 240}, zero80 = {.us = 4000, .mhz = 80}, zero40 = {.us = 4000, .mhz = 40}; long tried = 0; bool order[16]; for (int i = 0; i < 16; i++) order[i] = true;
-    double least = 1e9, dmax[5] = {0}, most5 = 1e9; int hotter = 0;
+    double least = 1e9, dmax[5] = {0}, most5 = 1e9; int hotter = 0, better = 0, slowbad = 0, quick = 0; double gworst = -1e9, gbest = 1e9; static double gain[SAMPLES];
     for (int s = 0; s < SAMPLES; s++) {
         draw_t d; do { d = draw(); tried++; } while (!plausible(&d));
         for (int i = 0; i < M; i++) cur[i][s] = current(&d, &m[i]);
@@ -138,6 +145,7 @@ int main(int argc, char **argv) {
         order[1] &= C(M) < C(IN16); order[2] &= C(IN8) - C(IN16) < 5; order[3] &= C(C80) < C(T128) && C(C40) < C(C80); order[4] &= C(M) > C(C40);
         order[5] &= C(T128) < C(IN8) && C(NOTX) < C(LOW) && C(LOW) < C(C40); order[6] &= C(WHOLE) > C(IN8); order[7] &= C(F500) > C(C40); order[8] &= C(M + 2) < C(NOTX); order[9] &= C(M + 5) < C(M + 2);
         order[10] &= C(M + 3) > C(IN8); order[11] &= C(M + 4) < C(M + 3); order[12] &= C(ALL40) > C(C40);
+        { const double g = gain[s] = C(C40) - C(GEN8); better += g > 0; if (g < gbest) gbest = g; if (g > gworst) gworst = g; if (d.wake < 2000 && d.pll > 5) { quick++; slowbad += g <= 0; } }
         if (C(M + 2) < least) least = C(M + 2);
         if (C(C40) - C(NOTX) > dmax[0]) dmax[0] = C(C40) - C(NOTX); if (C(C40) - C(M + 2) > dmax[1]) dmax[1] = C(C40) - C(M + 2); if (C(IN8) - C(IN16) > dmax[2]) dmax[2] = C(IN8) - C(IN16);
     }
@@ -158,6 +166,10 @@ int main(int argc, char **argv) {
     check(order[8], "FLOOR of everything the receiver does: a waiting processor at 40 MHz"); printf("        at most %.0f mA above it; that floor is never below %.0f mA\n", dmax[1], least);
     check(order[9], "only sleeping the whole chip goes lower; then motor signals, radio timing and the frequency generator stop"); check(order[10], "searching without pauses is hotter than driving at 1 in 8"); printf("        and hotter than receiving every packet in %.0f %% of the draws\n", 100. * hotter / SAMPLES);
     printf("        switching off the frequency generator could save up to %.0f mA, or nothing: the measurement on villimikko's board does not settle it (RBRF does)\n", dmax[4]); check(order[11], "pauses while searching always help");
+
+    printf("\nThe whole radio off between packets (1 in 8, 40 MHz), if it needs 0.2 to 8 ms to come back:\n");
+    printf("        saves %.0f mA (%.0f to %.0f); cooler in %.0f %% of the draws; at worst %.1f mA more, at best %.0f mA less\n", q(gain, .5), q(gain, .05), q(gain, .95), 100. * better / SAMPLES, -gbest, gworst);
+    check(!slowbad && quick > 100, "always cooler if it comes back within 2 ms and the frequency generator draws more than 5 mA");
 
     printf("\nKeeping the robot pointed at a moving opponent, mean error\n"); const double base = steer(1, 4000); double e8 = 0, e16 = 0;
     for (int e = 1; e <= 16; e *= 2) { const double r = steer(e, 4000); printf("        1 in %-2d  %5.2f degrees  %+5.1f %%\n", e, r, 100 * (r / base - 1)); if (e == 8) e8 = r / base - 1; if (e == 16) e16 = r / base - 1; }

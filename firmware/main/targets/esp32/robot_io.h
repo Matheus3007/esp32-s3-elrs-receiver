@@ -111,8 +111,8 @@ static bool robot_command(const char *l) {
     }
     if (!strcmp(l,"RBLOW?")) { ELRS_REPLY("RBL cfg armed=%d idle=%d search=%d clock=%d\n",lp_cfg.armed,lp_cfg.idle,lp_cfg.search,lp_cfg.clock); return true; }
     e=0; if (sscanf(l,"RBLOW %d %d %d %d",&a,&b,&d,&e)>=3) {
-        const lp_cfg_t p={(uint8_t)(a>0 && a<9 ? a : 0),(uint8_t)(b>0 && b<9 ? b : 0),(uint8_t)(d!=0),(uint8_t)(e>=0 && e<=2 ? e : 9)};
-        ELRS_REPLY(lp_store(&p) ? "RBOK saved\n" : "RBERR armed, or not: armed and idle 1, 2, 4, 8; search 0, 1; clock 0, 1, 2\n"); return true; }
+        const lp_cfg_t p={(uint8_t)(a>0 && a<9 ? a : 0),(uint8_t)(b>0 && b<9 ? b : 0),(uint8_t)(d!=0),(uint8_t)(e>=0 && e<=3 ? e : 9)};
+        ELRS_REPLY(lp_store(&p) ? "RBOK saved\n" : "RBERR armed, or not: armed and idle 1, 2, 4, 8; search 0, 1; clock 0 to 3\n"); return true; }
     if (sscanf(l,"RBRF %d",&a)==1) { if (!lp_rf_test(a)) ELRS_REPLY("RBERR armed, linked, or not 1 to 1800 s\n"); return true; }
     if (sscanf(l,"RBLOG %d",&a)==1) { lp_logging=a!=0; ELRS_REPLY("RBOK log=%d\n",(int)lp_logging); return true; }
     if (sscanf(l,"RBCH %d %d %d",&a,&b,&d)==3) { c.steer=(uint8_t)a; c.throttle=(uint8_t)b; c.weapon=(uint8_t)d; set=true; }

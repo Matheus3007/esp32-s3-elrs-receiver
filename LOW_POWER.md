@@ -55,6 +55,7 @@ Degrees above the room, 250 Hz, connected, board in open air:
 | ... and 80 MHz while waiting | 36 ms | 73 mA | 43 °C (35 to 52) |
 | **... and 40 MHz while waiting** | 36 ms | 60 mA | **36 °C (29 to 44)** |
 | 1 in 4, 1:128, 40 MHz while waiting | 20 ms | 65 mA | 39 °C (31 to 47) |
+| ... and the whole radio off between packets | 36 ms | 43 mA | 26 °C (19 to 38) |
 | *Floor: receives nothing, 240 MHz* | - | 76 mA | 45 °C (37 to 54) |
 | *Floor: receives nothing, 40 MHz* | - | 52 mA | 31 °C (24 to 38) |
 | Searching without pauses | - | 123 mA | 74 °C (66 to 82) |
@@ -65,9 +66,9 @@ What holds in every draw:
 
 - **Skipping packets has a floor** at 45 °C above the room, and 1 in 8 is close to it. 1 in 16 saves 2.6 mA at most and doubles the delay.
 - **The clock while waiting beats any skipping.** 1 in 8 at 40 MHz is cooler than receiving nothing at all at 240 MHz. With it, even 1 in 4 is cooler than that, and quicker than the default.
-- **Everything the receiver does** costs at most 14 mA above a waiting processor at 40 MHz. Lower than that floor is only a sleeping chip, and then the motor signals and the radio's timing stop.
+- **Everything the receiver does** costs at most 14 mA above a waiting processor at 40 MHz. Lower than that floor is only a radio that is switched off, see below, or a sleeping chip, and then the motor signals and the radio's timing stop.
 - No telemetry replies at all would save 3.2 mA at most. 500 Hz with the same delay is never cooler.
-- **The frequency generator is the big unknown.** It stays on between packets. Switching it off could save anything between nothing and 33 mA. `RBRF` below measures it.
+- **The frequency generator is the big unknown.** It stays on between packets. Switching it off could save anything between nothing and 33 mA. `RBRF` below measures it, and [the mode below](#the-whole-radio-off-between-packets) uses it.
 
 ### How short can a recording be, and how weak the signal?
 
@@ -90,6 +91,21 @@ At 40 MHz the processor runs from the crystal, and the bus and the flash slow do
 
 Off by default, because a mistake here could cost packets or restart the board, and it has not run on one. The log shows how much of the time it was slow: `slow=`. `tests/clock_test.c` checks the switching with made-up registers.
 
+## The whole radio off between packets
+
+The fourth number of `RBLOW` set to `3`: 40 MHz while waiting, and the radio's frequency generator off too. Off by default. **This is the riskiest setting, and nobody knows yet whether it works.**
+
+In the simulation it saves 18 mA more at 1 in 8 (-3 to 27). It is cooler in 92 % of the draws, not in all: the radio must come back before each packet, and that costs current. It is always cooler if the radio needs less than 2 ms for that and the generator draws more than 5 mA. Neither is known. In the worst draw it costs 21 mA more.
+
+So the firmware protects itself:
+
+- It measures how long the radio takes to come back, and starts that much earlier. If a pause is too short, the radio stays on.
+- The first 64 pauses must go well with the arm switch off. Until then it is never used while armed.
+- 8 lost packets in a row right after a pause end it, and so does a steady loss of more than 1 in 11. It then works like setting `2`.
+- If it fails in the trial, not armed, the board stores setting `2` and restarts.
+
+`tests/gen_test.c` checks these rules with a made-up radio: slow, uneven, dead after each pause, or with packets lost for other reasons. It cannot check whether the real radio comes back.
+
 ## Settings
 
 Over USB, stored on the board, refused while armed:
@@ -98,7 +114,8 @@ Over USB, stored on the board, refused while armed:
 |---|---|
 | `RBLOW 8 8 1 0` | armed 1 in 8, not armed 1 in 8, pauses while searching, always 240 MHz. The default |
 | `RBLOW 8 8 1 1` | the same with 80 MHz while waiting |
-| `RBLOW 8 8 1 2` | the same with 40 MHz while waiting: the coolest |
+| `RBLOW 8 8 1 2` | the same with 40 MHz while waiting: the coolest without risk to the radio |
+| `RBLOW 8 8 1 3` | the same, and the whole radio off between packets: only for tests on the bench |
 | `RBLOW 4 8 1 2` | armed 1 in 4, 40 MHz while waiting: quicker sticks, almost as cool |
 | `RBLOW 4 8 1 0` | armed 1 in 4: quicker sticks |
 | `RBLOW 1 1 0 0` | off: every packet, no pauses |
@@ -141,7 +158,9 @@ Each run takes 15 minutes. Give the real room temperature each time. If 40 MHz f
 
 **5. In the robot.** Body closed, first without ESC, then with it and the motors, weapon off.
 
-**6. The frequency generator.** Radio off, robot not armed. Send `RBRF 180`. The receiver rests for 3 minutes, then the whole radio is off for 3 minutes, then it rests again. Compare the last `rest` value before with `first chip=`, the value right after the radio comes back. If the difference is more than about 5 °C, switching it off between packets is worth building. `wake_us` tells how long that would take. The sensor may show nonsense during `off`.
+**6. The frequency generator.** Radio off, robot not armed. Send `RBRF 180`. The receiver rests for 3 minutes, then the whole radio is off for 3 minutes, then it rests again. Compare the last `rest` value before with `first chip=`, the value right after the radio comes back. If the difference is more than about 5 °C and `wake_us` is below 2000, step 7 is worth trying. The sensor may show nonsense during `off`.
+
+**7. The radio off between packets.** Only after steps 1 to 6. Arm switch off, radio on, then `RBLOW 8 8 1 3` and `RBLOG 1`. `gen=trial` must become `gen=yes` within a few seconds. `off=` is the share of time the radio is off, `wake=` the time it needs, in µs. If the board restarts and `RBLOW?` shows `clock=2`, it does not work on this board. Otherwise compare it with `8 8 1 2` as in step 2.
 
 ### Good enough when
 
@@ -156,7 +175,7 @@ If `lost` rises with low power, the receiver probably needs longer to wake up af
 
 - `firmware/main/targets/esp32/low_power.h`: which packet next, when to receive everything, when to rest while searching. No hardware in it.
 - `firmware/main/targets/esp32/low_power_io.h`: connects that to the receiver, and prints the log.
-- `cpu_clock.h`: the slower clock.
+- `cpu_clock.h`: the slower clock. `gen_rest.h`: when the whole radio may be off.
 - `elrs_cmd.h`: plans the next packet with `lp_plan()`, and waits for the last result before sleeping, so that the packet after a miss can still be caught.
 - `telemetry.h`: packets slept through do not count as lost. Otherwise the radio would see a bad link and might raise its power.
-- `tests/power_test.c`, `clock_test.c`, `heat_sim.c`, `range_test.c`: all run by `tests/run.sh`; the command for each is in its first lines.
+- `tests/power_test.c`, `clock_test.c`, `gen_test.c`, `heat_sim.c`, `range_test.c`: all run by `tests/run.sh`; the command for each is in its first lines.
