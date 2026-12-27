@@ -123,7 +123,7 @@ def compare(files):
             cells += f"{mean(near, 'chip') - near[0]['room']:9.1f}" if near else f"{'-':>9}"
         print(f"{name[-20:]:<20}{cells}{max(r['chip'] for r in rows) - rows[0]['room']:9.1f}  {rows[0]['chip'] - rows[0]['room']:+.0f}")
     print("\nWhile connected")
-    print(f"{'':<20}{'share':>9}{'rx on':>9}{'decoder':>9}{'80 MHz':>9}{'good/s':>9}{'lost':>9}{'worst gap':>11}")
+    print(f"{'':<20}{'share':>9}{'rx on':>9}{'decoder':>9}{'slow clk':>9}{'good/s':>9}{'lost':>9}{'worst gap':>11}")
     for name, rows in runs:
         up = [r for r in rows if r["link"]]
         if not up:

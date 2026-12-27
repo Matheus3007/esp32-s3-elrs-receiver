@@ -85,7 +85,11 @@ void burst_serial_init(void) {
         .parity = UART_PARITY_DISABLE,
         .stop_bits = UART_STOP_BITS_1,
         .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
+#if CONFIG_IDF_TARGET_ESP32S3
+        .source_clk = UART_SCLK_XTAL,       /* the bus clock can change (cpu_clock.h) */
+#else
         .source_clk = UART_SCLK_DEFAULT,
+#endif
     };
     ESP_ERROR_CHECK(uart_param_config(UART_NUM_0, &config));
     ESP_ERROR_CHECK(uart_set_pin(UART_NUM_0, CONFIG_ESP_SDR_UART_TX_PIN, CONFIG_ESP_SDR_UART_RX_PIN,

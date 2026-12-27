@@ -5,7 +5,7 @@
 //
 // A task on core 1, above the decoder: core 0 switches its interrupts off while it records and replies. Each frame is started by the program, never repeated
 // by the hardware: if the program hangs, the ESCs see no signal and stop by themselves after 0.5 s. The link is judged here by the time of the last good packet.
-// Low power settings are here too: RBLOW armed idle search clock (low_power.h). RBLOG 1 prints a line per second (low_power_io.h).
+// Low power settings are here too: RBLOW armed idle search clock (low_power.h). RBLOG 1 prints a line per second, RBRF is a heat test (low_power_io.h).
 // Commands over USB: RB? | RBCH steer throttle weapon | RBREV steer throttle left right | RBESC left right weapon | RBMAX drive weapon | RBPOLES drive weapon
 #pragma once
 #include "robot.h"
@@ -20,16 +20,17 @@ static robot_cfg_t robot_cfg=ROBOT_DEFAULTS; static robot_t robot={.state=ROBOT_
 static volatile int robot_chip; static int64_t robot_temp_at;                      // chip temperature, read by the receiver's core
 static lp_cfg_t lp_cfg=LP_DEFAULTS; static bool lp_logging;
 static unsigned robot_frames, robot_tx_errors, robot_t_ok, robot_t_bad; static const char *robot_fault="not started"; static TaskHandle_t robot_task; static int robot_late_max;
+static bool lp_rf_test(int seconds);        // low_power_io.h
 static portMUX_TYPE robot_mux=portMUX_INITIALIZER_UNLOCKED;
 
 static rmt_channel_handle_t robot_rmt[4]; static rmt_encoder_handle_t robot_copy[4]; static rmt_symbol_word_t robot_bits[4][16];
 static bool robot_init(void) {
     for (int k=0; k<4; k++) {
-        const rmt_tx_channel_config_t c={.gpio_num=(gpio_num_t)robot_pin[k],.clk_src=RMT_CLK_SRC_DEFAULT,.resolution_hz=10000000,.mem_block_symbols=48,.trans_queue_depth=1};
+        const rmt_tx_channel_config_t c={.gpio_num=(gpio_num_t)robot_pin[k],.clk_src=RMT_CLK_SRC_XTAL,.resolution_hz=10000000,.mem_block_symbols=48,.trans_queue_depth=1};
         const rmt_copy_encoder_config_t e={};
         if (rmt_new_tx_channel(&c,&robot_rmt[k])!=ESP_OK || rmt_new_copy_encoder(&e,&robot_copy[k])!=ESP_OK || rmt_enable(robot_rmt[k])!=ESP_OK) { robot_fault="rmt"; return false; }
     }
-    const uart_config_t u={.baud_rate=115200,.data_bits=UART_DATA_8_BITS,.parity=UART_PARITY_DISABLE,.stop_bits=UART_STOP_BITS_1,.source_clk=UART_SCLK_DEFAULT};
+    const uart_config_t u={.baud_rate=115200,.data_bits=UART_DATA_8_BITS,.parity=UART_PARITY_DISABLE,.stop_bits=UART_STOP_BITS_1,.source_clk=UART_SCLK_XTAL};
     if (uart_driver_install(ROBOT_UART,256,0,0,NULL,0)!=ESP_OK || uart_param_config(ROBOT_UART,&u)!=ESP_OK || uart_set_pin(ROBOT_UART,UART_PIN_NO_CHANGE,ROBOT_T_PIN,UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE)!=ESP_OK) robot_fault="T wire";       // the motors work without it
     else { gpio_set_pull_mode((gpio_num_t)ROBOT_T_PIN,GPIO_PULLUP_ONLY); robot_fault=NULL; }
     return true;
@@ -110,8 +111,9 @@ static bool robot_command(const char *l) {
     }
     if (!strcmp(l,"RBLOW?")) { ELRS_REPLY("RBL cfg armed=%d idle=%d search=%d clock=%d\n",lp_cfg.armed,lp_cfg.idle,lp_cfg.search,lp_cfg.clock); return true; }
     e=0; if (sscanf(l,"RBLOW %d %d %d %d",&a,&b,&d,&e)>=3) {
-        const lp_cfg_t p={(uint8_t)(a>0 && a<9 ? a : 0),(uint8_t)(b>0 && b<9 ? b : 0),(uint8_t)(d!=0),(uint8_t)(e!=0)};
-        ELRS_REPLY(lp_store(&p) ? "RBOK saved\n" : "RBERR armed, or not: armed and idle 1, 2, 4, 8; search 0, 1; clock 0, 1\n"); return true; }
+        const lp_cfg_t p={(uint8_t)(a>0 && a<9 ? a : 0),(uint8_t)(b>0 && b<9 ? b : 0),(uint8_t)(d!=0),(uint8_t)(e>=0 && e<=2 ? e : 9)};
+        ELRS_REPLY(lp_store(&p) ? "RBOK saved\n" : "RBERR armed, or not: armed and idle 1, 2, 4, 8; search 0, 1; clock 0, 1, 2\n"); return true; }
+    if (sscanf(l,"RBRF %d",&a)==1) { if (!lp_rf_test(a)) ELRS_REPLY("RBERR armed, linked, or not 1 to 1800 s\n"); return true; }
     if (sscanf(l,"RBLOG %d",&a)==1) { lp_logging=a!=0; ELRS_REPLY("RBOK log=%d\n",(int)lp_logging); return true; }
     if (sscanf(l,"RBCH %d %d %d",&a,&b,&d)==3) { c.steer=(uint8_t)a; c.throttle=(uint8_t)b; c.weapon=(uint8_t)d; set=true; }
     else if (sscanf(l,"RBREV %d %d %d %d",&a,&b,&d,&e)==4) { c.rev_steer=a!=0; c.rev_throttle=b!=0; c.rev_left=d!=0; c.rev_right=e!=0; set=true; }

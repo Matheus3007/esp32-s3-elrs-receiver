@@ -7,6 +7,13 @@
 #include "driver/ledc.h"
 #include "driver/gpio.h"
 #include "esp_rom_gpio.h"
+#if CONFIG_IDF_TARGET_ESP32S3
+#define OUT_CLOCK LEDC_USE_XTAL_CLK      // the bus clock can change (cpu_clock.h)
+#define SER_CLOCK UART_SCLK_XTAL
+#else
+#define OUT_CLOCK LEDC_AUTO_CLK
+#define SER_CLOCK UART_SCLK_DEFAULT
+#endif
 enum { OUT_MAX=4, OUT_BITS=14, OUT_HZ=50 };
 typedef struct { uint8_t gpio, ch; uint16_t fs_us; uint8_t reverse, arm; } out_cfg_t;       // ch 1 to 16 (5: arm switch), 0: off. fs_us 0: no pulses in failsafe. arm: failsafe value unless armed
 static out_cfg_t out_cfg[OUT_MAX]; static uint16_t out_fs_ms=500, out_now[OUT_MAX];
@@ -51,7 +58,7 @@ static bool out_start(int k) {
     const out_cfg_t c=out_cfg[k]; static bool timer_ok;
     if (!c.ch || !out_pin_ok(c.gpio)) return false;
     if (!timer_ok) {
-        const ledc_timer_config_t t={.speed_mode=LEDC_LOW_SPEED_MODE,.duty_resolution=(ledc_timer_bit_t)OUT_BITS,.timer_num=LEDC_TIMER_0,.freq_hz=OUT_HZ,.clk_cfg=LEDC_AUTO_CLK};
+        const ledc_timer_config_t t={.speed_mode=LEDC_LOW_SPEED_MODE,.duty_resolution=(ledc_timer_bit_t)OUT_BITS,.timer_num=LEDC_TIMER_0,.freq_hz=OUT_HZ,.clk_cfg=OUT_CLOCK};
         if (ledc_timer_config(&t)!=ESP_OK) return false;
         timer_ok=true;
     }

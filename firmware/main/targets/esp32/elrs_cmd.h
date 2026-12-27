@@ -13,6 +13,11 @@
 #include "esp_timer.h"
 #include "driver/gptimer.h"
 #include "cpu_clock.h"
+#if CONFIG_IDF_TARGET_ESP32S3
+#define NAP_CLOCK GPTIMER_CLK_SRC_XTAL      // the bus clock can change (cpu_clock.h)
+#else
+#define NAP_CLOCK GPTIMER_CLK_SRC_DEFAULT
+#endif
 // Stops this core until shortly before time t (us): cooler than waiting in a loop. A timer interrupt wakes it.
 static int chip_rssi;               // the chip's own figure, for comparison (TXREST)
 static int nap_on = 1; static bool nap_rate; static int64_t nap_us;      // nap_rate: too fast a rate, decoding needs all the time (TXNAP 2: sleep all the same)
@@ -21,7 +26,7 @@ static void core_nap(int64_t t) {
     static gptimer_handle_t h; static bool failed;
     if (!nap_on || (nap_rate && nap_on < 2) || failed) return;
     if (!h) {
-        const gptimer_config_t c = {.clk_src = GPTIMER_CLK_SRC_DEFAULT, .direction = GPTIMER_COUNT_UP, .resolution_hz = 1000000};
+        const gptimer_config_t c = {.clk_src = NAP_CLOCK, .direction = GPTIMER_COUNT_UP, .resolution_hz = 1000000};
         const gptimer_event_callbacks_t cb = {.on_alarm = nap_wake};
         if (gptimer_new_timer(&c, &h) || gptimer_register_event_callbacks(h, &cb, NULL) || gptimer_enable(h) || gptimer_start(h)) { failed = true; return; }
     }
@@ -45,9 +50,11 @@ static void elrs_wait_until(int64_t t) {
     const bool slow = rx_resting && left > 200; if (slow) cpu_wait(0, true);
 #endif
     if (left > 1500 + tick_us) vTaskDelay((TickType_t)((left - 1500) / tick_us));
-    core_nap(t);
 #if CONFIG_IDF_TARGET_ESP32S3
+    core_nap(slow ? t - 60 : t);                 // waking up takes longer at the slow clock
     if (slow) cpu_wait(0, false);
+#else
+    core_nap(t);
 #endif
     while (esp_timer_get_time() < t) {}
 }

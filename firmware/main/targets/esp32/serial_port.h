@@ -70,7 +70,7 @@ static void ser_configure(void) {
     const uint8_t p=ser_now=ser_proto; if (p==SER_OFF) return;
     const bool sbus=p==SER_SBUS || p==SER_SBUS_INV || p==SER_DJI, inv=p==SER_CRSF_INV || p==SER_SBUS || p==SER_DJI;       // SBUS is inverted by nature
     const uart_config_t c={.baud_rate=sbus ? 100000 : p==SER_HOTT ? 19200 : p==SER_SUMD || p==SER_DISPLAYPORT || p==SER_GPS ? 115200 : p==SER_MAVLINK ? 460800 : (int)ser_baud,.data_bits=UART_DATA_8_BITS,
-        .parity=sbus ? UART_PARITY_EVEN : UART_PARITY_DISABLE,.stop_bits=sbus || p==SER_HOTT ? UART_STOP_BITS_2 : UART_STOP_BITS_1,.source_clk=UART_SCLK_DEFAULT};
+        .parity=sbus ? UART_PARITY_EVEN : UART_PARITY_DISABLE,.stop_bits=sbus || p==SER_HOTT ? UART_STOP_BITS_2 : UART_STOP_BITS_1,.source_clk=SER_CLOCK};
     if (uart_driver_install(SER_PORT,512,512,0,NULL,0)!=ESP_OK || uart_param_config(SER_PORT,&c)!=ESP_OK) return;
     esp_rom_gpio_connect_in_signal(GPIO_MATRIX_CONST_ONE_INPUT,U0RXD_IN_IDX,false);       // these pads were the second command port: no commands from the flight controller
     if (uart_set_pin(SER_PORT,SER_TX,SER_RX,UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE)!=ESP_OK) return;

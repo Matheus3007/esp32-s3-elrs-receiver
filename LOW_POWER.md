@@ -32,7 +32,7 @@ At 250 Hz with telemetry 1:64 and a good signal, calculated on a PC with the rea
 | **1 in 8, the default** | 16 % | 17 ms | 36 ms | 44 ms |
 | 1 in 16, not offered | 10 % | 31 ms | 68 ms | 76 ms |
 
-1 in 8 is the limit because an ordinary RC receiver updates its outputs every 20 ms, and this stays near that. 1 in 16 doubles the delay and saves about 1 mA. Below that nothing more is saved: the SYNC channel and the packet before each reply are always received.
+1 in 8 is the limit because an ordinary RC receiver updates its outputs every 20 ms, and this stays near that. 1 in 16 doubles the delay and saves 2.6 mA at most. Below that nothing more is saved: the SYNC channel and the packet before each reply are always received.
 
 Also, from `tests/power_test.c`: arming takes 48 ms at most (20 with every packet). The motors stop 224 to 256 ms after the link is lost, and drive again within 20 ms. With 5 % of the packets lost at random, 82 % are received and the oldest stick values are 40 ms old. Switches other than arm take up to 0.51 s.
 
@@ -40,38 +40,55 @@ Turned on after the board has been searching for over 2 minutes, the radio can t
 
 With telemetry 1:2 or 1:4 there is no room to sleep around the replies, so everything is received. Use 1:128. Replies heat the chip too, so fewer are better.
 
-## How much is left to gain
+## How much is left to gain: the floors
 
-**An estimate, not a measurement.** It adds up typical currents from tables 5-7 and 5-9 of the [ESP32-S3 datasheet](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf), version 2.2:
+**A simulation, not a measurement.** `tests/heat_sim.c` takes the packets from the real planner and the currents from tables 5-7 and 5-9 of the [ESP32-S3 datasheet](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf), version 2.2. What is unknown (how long decoding takes, what stays on between packets, the voltage, the room) is drawn at random from a wide range. Draws that do not agree with villimikko's measurement on a real board (56 °C before, 49 °C after three changes) are thrown away. Of the 4000 that remain, the table shows the middle, and in brackets the range of 90 % of them. A sentence like "A is cooler than B" is only made when it holds in all 4000.
 
-- Both cores waiting: 33 to 48 mA at 240 MHz, 22 to 36 mA at 80 MHz, depending on what else is on. 40 and 29.5 are used here.
-- Receiver on: 88 mA with the cores waiting, so about 55 mA for the receiver alone.
-- One core busy: 18 to 40 mA more.
-- Sending: up to 340 mA. A reply takes about 1.3 % of the time at 1:64, so 4 mA on average.
+Degrees above the room, 250 Hz, connected, board in open air:
 
-villimikko measured the receiver on for 29 % of the time with every packet, because with a strong signal only half of each packet is recorded. How busy the cores are is a guess: 30 mA with every packet.
+| Setting | Oldest stick values | Current | Above the room |
+|---|---:|---:|---:|
+| Every packet | 8 ms | 103 mA | 62 °C (51 to 74) |
+| 1 in 4 | 20 ms | 86 mA | 52 °C (43 to 61) |
+| **1 in 8, the default** | 36 ms | 84 mA | 50 °C (41 to 60) |
+| 1 in 8, telemetry 1:128 | 36 ms | 81 mA | 48 °C (40 to 58) |
+| ... and 80 MHz while waiting | 36 ms | 73 mA | 43 °C (35 to 52) |
+| **... and 40 MHz while waiting** | 36 ms | 60 mA | **36 °C (29 to 44)** |
+| 1 in 4, 1:128, 40 MHz while waiting | 20 ms | 65 mA | 39 °C (31 to 47) |
+| *Floor: receives nothing, 240 MHz* | - | 76 mA | 45 °C (37 to 54) |
+| *Floor: receives nothing, 40 MHz* | - | 52 mA | 31 °C (24 to 38) |
+| Searching without pauses | - | 123 mA | 74 °C (66 to 82) |
 
-| | Waiting | Receiver | Decoding | Replies | Total |
-|---|---:|---:|---:|---:|---:|
-| Searching without pauses | 40 | 55 | 45 | 0 | 140 mA |
-| Connected, every packet | 40 | 16 | 30 | 4 | 90 mA |
-| 1 in 4 | 40 | 4 | 8 | 4 | 56 mA |
-| **1 in 8** | 40 | 3 | 5 | 4 | **52 mA** |
-| **1 in 8 with the 80 MHz clock** | 31 | 3 | 5 | 4 | **43 mA** |
-| Floor: receives nothing, 240 MHz | 40 | 0 | 0 | 0 | 40 mA |
-| Floor: receives nothing, 80 MHz | 29.5 | 0 | 0 | 0 | 30 mA |
+The degrees are scaled from the one reading of our own board (91 °C while searching, still rising). A closed robot next to a warm ESC is hotter than any of this. An earlier version of this page estimated lower temperatures (24 °C above the room at 1 in 8): it left out the frequency generator and was not checked against a measurement.
 
-So skipping packets can save at most 50 of the 90 mA, and 1 in 8 already gets 38 of them. What remains is mostly the chip being on at all, which is why the slower clock is worth more than skipping further.
+What holds in every draw:
 
-In degrees, using the one reading of our own board (91 °C while searching, taken as 65 °C above the room at 140 mA), that is roughly 42 °C above the room with every packet, 24 at 1 in 8, and 20 with the 80 MHz clock. In a 25 °C room: 67, 49 and 45 °C. **Expect errors of 10 °C or more**: that reading was still rising, and the frequency generator, which stays on between packets, is not in the datasheet as a separate figure. A closed robot next to a warm ESC is hotter than any of this.
+- **Skipping packets has a floor** at 45 °C above the room, and 1 in 8 is close to it. 1 in 16 saves 2.6 mA at most and doubles the delay.
+- **The clock while waiting beats any skipping.** 1 in 8 at 40 MHz is cooler than receiving nothing at all at 240 MHz. With it, even 1 in 4 is cooler than that, and quicker than the default.
+- **Everything the receiver does** costs at most 14 mA above a waiting processor at 40 MHz. Lower than that floor is only a sleeping chip, and then the motor signals and the radio's timing stop.
+- No telemetry replies at all would save 3.2 mA at most. 500 Hz with the same delay is never cooler.
+- **The frequency generator is the big unknown.** It stays on between packets. Switching it off could save anything between nothing and 33 mA. `RBRF` below measures it.
 
-Only the board test can prove it.
+### How short can a recording be, and how weak the signal?
 
-Ideas left, all needing the board to try: switch off the frequency generator during the longer pauses, run at 40 MHz while waiting (this also slows the clock of the motor signals and USB), a lower transmit power, a more efficient 3.3 V supply than the board's linear regulator.
+`tests/range_test.c` decodes generated packets with noise. It uses the plain C decoder of the classic ESP32, because the ESP32-S3's own needs its vector instructions.
 
-## The 80 MHz clock
+- 12 of the 13 recorded symbols are needed. So a recording can never be more than 8 % shorter.
+- Half recordings lose nothing down to -92 dBm. They used to be on above -78 dBm only, now above -90. After a lost packet it records whole ones for a second, as before.
+- Within 4 m of a radio at 10 mW the signal is -42 dBm in the open, and -82 dBm if the robot, a bad antenna angle and reflections take 40 dB. So the robot stays above the limit.
+- With a Wi-Fi burst in every second packet, 4 % are lost at a strong signal. The planner then receives everything for a while.
 
-The fourth number of `RBLOW`. While both cores wait and the receiver is off, the processor runs at 80 MHz; it goes back to 240 before any work starts. The voltage stays the same, so the switch is one register write. Off by default, because a mistake here could cost packets or restart the board, and it has not run on one. The log shows how much of the time it was slow: `slow=`.
+### Does it drive worse?
+
+`tests/heat_sim.c` also has a simple driver (0.2 s reaction) who keeps the robot pointed at a moving opponent. Compared with every packet, the mean error grows by 2.1 % at 1 in 4, 4.7 % at 1 in 8 and 10.4 % at 1 in 16.
+
+## The slower clock
+
+The fourth number of `RBLOW`. While both cores wait and the receiver is off, the processor runs at 80 MHz (`1`) or 40 MHz (`2`). It goes back to 240 before the receiver or the decoder starts. The voltage stays the same, so each switch is one register write.
+
+At 40 MHz the processor runs from the crystal, and the bus and the flash slow down too. So the motor signals, the timer, the serial ports and the servo outputs now always count from the crystal.
+
+Off by default, because a mistake here could cost packets or restart the board, and it has not run on one. The log shows how much of the time it was slow: `slow=`. `tests/clock_test.c` checks the switching with made-up registers.
 
 ## Settings
 
@@ -80,11 +97,14 @@ Over USB, stored on the board, refused while armed:
 | Command | Meaning |
 |---|---|
 | `RBLOW 8 8 1 0` | armed 1 in 8, not armed 1 in 8, pauses while searching, always 240 MHz. The default |
-| `RBLOW 8 8 1 1` | the same with the 80 MHz clock while waiting: the coolest |
+| `RBLOW 8 8 1 1` | the same with 80 MHz while waiting |
+| `RBLOW 8 8 1 2` | the same with 40 MHz while waiting: the coolest |
+| `RBLOW 4 8 1 2` | armed 1 in 4, 40 MHz while waiting: quicker sticks, almost as cool |
 | `RBLOW 4 8 1 0` | armed 1 in 4: quicker sticks |
 | `RBLOW 1 1 0 0` | off: every packet, no pauses |
 | `RBLOW?` | shows the setting |
 | `RBLOG 1` | one line per second: temperature, share of time the receiver is on, packets. `RBLOG 0` stops it |
+| `RBRF 180` | heat test, see step 6. Radio off, not armed. Restarts the board at the end |
 
 Armed and not armed can be 1, 2, 4 or 8.
 
@@ -99,27 +119,29 @@ RBLOW 1 1 0 0
 RB?
 ```
 
-`link_ms` must stay below 20 and the channels must follow the sticks. Then send `RBLOW 8 8 1 0` and look again: below 60. Last, `RBLOW 8 8 1 1`: the same, and no restarts for 10 minutes. This firmware has never heard a radio yet, so stop here if it does not connect.
+`link_ms` must stay below 20 and the channels must follow the sticks. Then send `RBLOW 8 8 1 0` and look again: below 60. Then `RBLOW 8 8 1 1`, and last `RBLOW 8 8 1 2`: the same, and no restarts for 10 minutes each. In `RB?`, `errors` must stay 0. This firmware has never heard a radio yet, so stop here if it does not connect.
 
 **2. How hot?** Same board, same spot, same USB port, radio on and 2 m away, arm switch off. Before each run leave the board unplugged for 30 minutes. Start the script, then plug the board in.
 
 ```
 python tools/heat_log.py COM6 off1.csv --room 24 --low "1 1 0 0"
 python tools/heat_log.py COM6 low1.csv --room 24 --low "8 8 1 0"
-python tools/heat_log.py COM6 clock1.csv --room 24 --low "8 8 1 1"
+python tools/heat_log.py COM6 clock1.csv --room 24 --low "8 8 1 2"
 python tools/heat_log.py COM6 off2.csv --room 24 --low "1 1 0 0"
 python tools/heat_log.py COM6 low2.csv --room 24 --low "8 8 1 0"
-python tools/heat_log.py COM6 clock2.csv --room 24 --low "8 8 1 1"
+python tools/heat_log.py COM6 clock2.csv --room 24 --low "8 8 1 2"
 python tools/heat_log.py compare off1.csv low1.csv clock1.csv off2.csv low2.csv clock2.csv
 ```
 
-Each run takes 15 minutes. Give the real room temperature each time. Later, when the robot drives, try `4 8 1 0` and `8 8 1 0` and feel whether the difference matters.
+Each run takes 15 minutes. Give the real room temperature each time. If 40 MHz fails, use `8 8 1 1` for the clock runs. Later, when the robot drives, try `4 8 1 2` and `8 8 1 2` and feel whether the difference matters.
 
 **3. Is the sensor right?** After 30 minutes unplugged, the first value should be close to room temperature. Hot, compare it with a thermometer on the chip: the inside should read a few degrees more.
 
 **4. The bad cases.** One more run each with `8 8 1 0`: radio off for the whole run (searching), and arm switch on.
 
 **5. In the robot.** Body closed, first without ESC, then with it and the motors, weapon off.
+
+**6. The frequency generator.** Radio off, robot not armed. Send `RBRF 180`. The receiver rests for 3 minutes, then the whole radio is off for 3 minutes, then it rests again. Compare the last `rest` value before with `first chip=`, the value right after the radio comes back. If the difference is more than about 5 °C, switching it off between packets is worth building. `wake_us` tells how long that would take. The sensor may show nonsense during `off`.
 
 ### Good enough when
 
@@ -134,7 +156,7 @@ If `lost` rises with low power, the receiver probably needs longer to wake up af
 
 - `firmware/main/targets/esp32/low_power.h`: which packet next, when to receive everything, when to rest while searching. No hardware in it.
 - `firmware/main/targets/esp32/low_power_io.h`: connects that to the receiver, and prints the log.
-- `cpu_clock.h`: the 80 MHz clock.
+- `cpu_clock.h`: the slower clock.
 - `elrs_cmd.h`: plans the next packet with `lp_plan()`, and waits for the last result before sleeping, so that the packet after a miss can still be caught.
 - `telemetry.h`: packets slept through do not count as lost. Otherwise the radio would see a bad link and might raise its power.
-- `tests/power_test.c`: `gcc -I../firmware/main/targets/esp32 power_test.c && ./a.out`
+- `tests/power_test.c`, `clock_test.c`, `heat_sim.c`, `range_test.c`: all run by `tests/run.sh`; the command for each is in its first lines.

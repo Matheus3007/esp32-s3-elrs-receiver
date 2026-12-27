@@ -17,4 +17,9 @@ mkdir "$out/driver"; : > "$out/driver/ledc.h"; : > "$out/driver/gpio.h"         
 gcc -O2 -Wall -Wno-unused-function -DCHIP_S3 -I../firmware/main/elrs -I../firmware/main/targets/esp32 ports_test.c -o "$out/s3" -lm &&
 gcc -O2 -Wall -Wno-unused-function -I"$out" -I../firmware-classic/main/elrs -I../firmware-classic/main/targets/esp32 ports_test.c ../firmware-classic/main/elrs/elrs_lora.c -o "$out/classic" -lm &&
 "$out/s3" frames > "$out/a" && "$out/classic" frames > "$out/b" && cmp "$out/a" "$out/b" && echo "ok      classic ESP32, CRSF and SBUS frames equal the ESP32-S3's ($(wc -l < "$out/a") lines)" && "$out/classic" || status=1
+# heat: which settings are cooler, and how weak a signal may be for half recordings (LOW_POWER.md)
+gcc -O2 -Wall -I../firmware/main/targets/esp32 power_test.c -o "$out/power" && "$out/power" || status=1
+gcc -O2 -Wall -Iclock_stub -I../firmware/main/targets/esp32 clock_test.c -o "$out/clock" && "$out/clock" || status=1
+gcc -O2 -w -I../firmware/main/targets/esp32 heat_sim.c -o "$out/heat" -lm && "$out/heat" || status=1
+gcc -O2 -ffast-math -w $C range_test.c ../firmware-classic/main/elrs/elrs_lora.c -o "$out/range" -lm && "$out/range" || status=1
 rm -r "$out"; exit $status

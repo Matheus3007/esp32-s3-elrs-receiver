@@ -51,7 +51,7 @@ Use 250 Hz on the radio. 500, 150 and 50 Hz are supported too; the F and D rates
 | `RBMAX drive weapon` | percent | `100 100` |
 | `RBPOLES drive weapon` | motor magnets, for the RPM display | `14 14` |
 
-`RBLOW` and `RBLOG` are in [LOW_POWER.md](LOW_POWER.md).
+`RBLOW`, `RBLOG` and `RBRF` are in [LOW_POWER.md](LOW_POWER.md).
 
 ## How it behaves
 
@@ -64,7 +64,7 @@ Use 250 Hz on the radio. 500, 150 and 50 Hz are supported too; the F and D rates
 
 ## Tests
 
-`tests/robot_test.c`: motor logic. `tests/power_test.c`: low power. `tests/ota3/run.sh <ExpressLRS 3.5.5 folder>`: our side against the real 3.5.5 transmitter code. `tests/run.sh`: the original tests.
+`tests/robot_test.c`: motor logic. `tests/power_test.c`, `clock_test.c`, `heat_sim.c`, `range_test.c`: low power. `tests/ota3/run.sh <ExpressLRS 3.5.5 folder>`: our side against the real 3.5.5 transmitter code. `tests/run.sh`: the original tests.
 
 ## Flasher page
 

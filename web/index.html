@@ -63,6 +63,8 @@
   pre { background: var(--panel); border: 1px solid var(--line); padding: 12px 14px; font: 500 12.5px/1.5 var(--mono); color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
   a { color: var(--text); text-decoration-color: var(--red); text-underline-offset: 3px; }
   footer { border-top: 1px solid var(--line-2); padding-top: 24px; display: flex; gap: 16px; align-items: flex-start; } footer img { width: 24px; height: 24px; } footer p { margin: 0; max-width: 60rem; }
+  table { width: 100%; border-collapse: collapse; } th { font: 600 13px/1.2 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); text-align: left; padding: 0 12px 10px 0; vertical-align: bottom; }
+  td { border-top: 1px solid var(--line); padding: 11px 12px 11px 0; color: var(--text-2); } td:nth-child(n+2), th:nth-child(n+2) { text-align: right; } td:nth-child(n+2) { font: 500 14px/1.5 var(--mono); white-space: nowrap; } td:last-child { color: var(--text); } th:last-child, td:last-child { padding-right: 0; } td small { color: var(--muted); font-size: 12px; } tr.floor td { background: var(--red-soft); } tr.floor td:first-child { box-shadow: inset 3px 0 var(--red); padding-left: 12px; } tr.floor td:last-child { padding-right: 10px; }
   [hidden] { display: none !important; }
   @media (max-width: 820px) { .step { grid-template-columns: minmax(0, 1fr); } .rail a span { display: none; } .rail a { padding: 14px 10px; } }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
@@ -75,6 +77,7 @@
     <a href="#install" aria-label="Install"><i>01</i><span>Install</span></a>
     <a href="#radio" aria-label="Bind"><i>02</i><span>Bind</span></a>
     <a href="#low-power" aria-label="Low power"><i>03</i><span>Low power</span></a>
+    <a href="#limits" aria-label="Limits"><i>04</i><span>Limits</span></a>
   </nav>
 </header>
 <main>
@@ -97,7 +100,7 @@
   <section class="warn">
     <h2>Before you start</h2>
     <ul>
-      <li><strong>Experimental.</strong> Low power has been tested on a PC only, never on a robot.</li>
+      <li><strong>Experimental.</strong> Low power has been simulated on a PC only, never run on a board.</li>
       <li><strong>The board gets hot.</strong> 91 °C was measured inside the chip while it searched for a radio, and it was still rising. Fit a heatsink and stay with it.</li>
       <li><strong>Disconnect the battery and take the weapon off.</strong> Never connect the ESC's <code>+</code> wire to the board: it is battery voltage.</li>
     </ul>
@@ -151,13 +154,37 @@
     <div>
       <fieldset class="choices"><legend>Mode</legend>
         <label class="choice"><input type="radio" name="power" value="8 8 1 0" checked><b>Low power</b><span>1 packet in 8. Stick positions are at most 36 ms old with a good signal.</span></label>
-        <label class="choice"><input type="radio" name="power" value="8 8 1 1"><b>Coolest</b><span>The same, and the processor drops to 80 MHz while it waits. The least tested mode.</span></label>
-        <label class="choice"><input type="radio" name="power" value="4 8 1 0"><b>Quicker</b><span>1 packet in 4 while armed: at most 20 ms old. Slightly warmer.</span></label>
+        <label class="choice"><input type="radio" name="power" value="8 8 1 1"><b>Cooler</b><span>The same, and the processor drops to 80 MHz while it waits.</span></label>
+        <label class="choice"><input type="radio" name="power" value="8 8 1 2"><b>Coolest</b><span>The same at 40 MHz. The riskiest mode until it has run on a board.</span></label>
+        <label class="choice"><input type="radio" name="power" value="4 8 1 2"><b>Quick and cool</b><span>1 packet in 4 while armed, at most 20 ms old, and 40 MHz while it waits. As risky as Coolest.</span></label>
         <label class="choice"><input type="radio" name="power" value="1 1 0 0"><b>Off</b><span>Every packet, and no pauses while searching. The hottest.</span></label>
       </fieldset>
       <div class="row"><button id="savePower">Save mode</button><button id="check" class="second">Check the board</button></div>
       <div id="powerStatus" class="status" role="status"></div>
       <pre id="report" hidden></pre>
+    </div>
+  </section>
+
+  <section class="step" id="limits">
+    <div>
+      <p class="eyebrow"><i>04</i> Limits</p>
+      <h2>How cool can it get?</h2>
+      <p class="lead">Skipping packets stops helping at about 1 in 8. After that, the slower clock does the work.</p>
+      <p>Simulated, not measured: 4000 random cases that all agree with a measurement on a real board. The brackets hold 90 % of them. Open air, connected, no heatsink.</p>
+      <p class="muted"><a href="https://github.com/Matheus3007/esp32-s3-elrs-receiver/blob/main/LOW_POWER.md">How it was calculated</a></p>
+    </div>
+    <div>
+      <table>
+        <thead><tr><th scope="col">Mode</th><th scope="col">Oldest sticks</th><th scope="col">°C above room</th></tr></thead>
+        <tbody>
+          <tr><td>Off</td><td>8 ms</td><td>60 <small>(50–72)</small></td></tr>
+          <tr><td>Low power</td><td>36 ms</td><td>48 <small>(40–58)</small></td></tr>
+          <tr><td>Cooler</td><td>36 ms</td><td>43 <small>(35–52)</small></td></tr>
+          <tr><td>Quick and cool</td><td>20 ms</td><td>39 <small>(31–47)</small></td></tr>
+          <tr><td>Coolest</td><td>36 ms</td><td>36 <small>(29–44)</small></td></tr>
+          <tr class="floor"><td>Floor: receives nothing, 40 MHz</td><td>–</td><td>31 <small>(24–38)</small></td></tr>
+        </tbody>
+      </table>
     </div>
   </section>
 

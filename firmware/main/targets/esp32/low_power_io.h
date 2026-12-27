@@ -17,7 +17,27 @@ static bool lp_searching(int64_t now, bool found, bool allowed) {
     if (!rest && resting) rx_wake();
     return resting = rest;
 }
-// One line per second for tools/heat_log.py. rx: percent of the time the receiver was on. dec: how busy the decoder was. slow: percent of the time at 80 MHz. missed: wanted but not received.
+// RBRF seconds: what does the frequency generator cost? It stays on between packets, and no datasheet gives its share. The receiver rests for that time, then the whole
+// radio is off for the same time, then on again. The difference in temperature is what switching it off between packets could save. Then the board restarts,
+// because the radio's settings are not all restored. Only without a link and not armed: nothing is received meanwhile.
+#if CONFIG_IDF_TARGET_ESP32S3
+extern void phy_close_rf(void), phy_wakeup_init(void);
+static void lp_rf_phase(const char *name, int seconds) {
+    for (int s = 0; s <= seconds; s++) { if (s % 10 == 0 || s == seconds) ELRS_REPLY("RBRF %s s=%d chip=%d\n", name, s, chip_temp()); vTaskDelay(pdMS_TO_TICKS(1000)); }
+}
+static bool lp_rf_test(int seconds) {
+    if (robot.armed || robot.resume || (dual.locked && !probe) || seconds < 1 || seconds > 1800) return false;
+    rx_rest(); lp_rf_phase("rest", seconds);
+    phy_close_rf(); lp_rf_phase("off", seconds);
+    const int64_t t = esp_timer_get_time(); phy_wakeup_init(); const int wake = (int)(esp_timer_get_time() - t), chip = chip_temp();      // the sensor may not work while the radio is off; the board cools slowly, so this first value counts
+    ELRS_REPLY("RBRF first chip=%d\n", chip);
+    lp_rf_phase("rest", seconds); rx_wake(); set_rf_freq_offset(0, 2440, 0);
+    ELRS_REPLY("RBRF done wake_us=%d pll=%s, restarting\n", wake, s3_pll_ok() ? "ok" : "BAD"); vTaskDelay(pdMS_TO_TICKS(300)); esp_restart();
+}
+#else
+static bool lp_rf_test(int seconds) { (void)seconds; return false; }
+#endif
+// One line per second for tools/heat_log.py. rx: percent of the time the receiver was on. dec: how busy the decoder was. slow: percent of the time at the slower clock. missed: wanted but not received.
 static void lp_log(int64_t now) {
     static int64_t next, last, rest0, slow0; static uint64_t busy0; static unsigned good0, missed0, saved0, boosts0; static bool was;
     if (!lp_logging) { was = false; return; }

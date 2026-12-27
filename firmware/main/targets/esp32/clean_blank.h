@@ -14,8 +14,9 @@ static int clean_blank_on = 1; static unsigned clean_blanked, clean_blank_runs; 
 static int chan_db; static bool chan_new;           // 10 log10 of the mean energy of 8 samples
 enum { CHAN_ZERO = 132, CHAN_NOISE = 29 };        // noise: measured in slots without a packet, the same with and without rest
 // Strong signal: the first half of a packet holds all its data, so record only that (cooler). The second half repairs errors: after a lost packet
-// whole ones again for a second. half_on: 0 never, 1 like this, 2 always. half_level: from this RSSI on.
-static int half_on = 1, half_level = -78; static unsigned half_n;
+// whole ones again for a second. half_on: 0 never, 1 like this, 2 always. half_level: from this RSSI on,
+// 13 dB over the noise: there half recordings lose nothing (tests/range_test.c). Within 4 m the signal stays above it.
+static int half_on = 1, half_level = -90; static unsigned half_n;
 static bool half_enough(unsigned misses, uint32_t ms) {
     static unsigned seen; static uint32_t at; static int level = -120 * 16;
     level += (chan_db - CHAN_ZERO) - level / 16;
