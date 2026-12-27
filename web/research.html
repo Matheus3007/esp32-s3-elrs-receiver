@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rebot | Research</title>
-<meta name="description" content="Why this ESP32-S3 receiver should run cooler than others, what it costs, and what is still unproven. With graphs to play with.">
+<meta name="description" content="How the low power modes of the Rebot ESP32-S3 receiver work, with graphs from the simulator.">
 <meta name="theme-color" content="#07080a">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,9 +17,7 @@
   .full { border-top: 1px solid var(--line-2); padding: clamp(36px, 5vw, 64px) 0; }
   .full > .lead, .full > p { max-width: 46rem; }
   .scroll { overflow-x: auto; } .scroll table { min-width: 720px; }
-  .compare td, .compare td:nth-child(n+2), .compare th:nth-child(n+2) { text-align: left; vertical-align: top; font: 400 15px/1.4 var(--font); white-space: normal; color: var(--text-2); }
-  .compare th:nth-child(n+2) { font: 600 13px/1.2 var(--cond); } .compare td:first-child { color: var(--muted); } .compare td:last-child, .compare th:last-child { color: var(--text); background: var(--red-soft); padding-left: 12px; padding-right: 12px; }
-  .tricks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; margin-top: 28px; } .tricks > div { border-top: 2px solid var(--red); padding-top: 16px; } .tricks h3, .panel h3 { margin: 0 0 8px; font: 700 24px/1.05 var(--cond); }
+  .panel h3 { margin: 0 0 8px; font: 700 24px/1.05 var(--cond); }
   .panel { background: var(--panel); border: 1px solid var(--line); padding: clamp(16px, 2.4vw, 28px); margin-top: 16px; } .panel p { font-size: 15px; } .panel h3 + p { margin-bottom: 14px; }
   .controls { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 20px 36px; align-items: end; margin-top: 28px; }
   .controls fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } .controls legend { padding: 0; font: 600 13px/1.2 var(--cond); letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); margin-bottom: 8px; }
@@ -27,14 +25,11 @@
   .seg span { display: block; padding: 13px 14px; border: 1px solid var(--line-2); margin-left: -1px; font: 600 15px/1.2 var(--font); letter-spacing: 0; text-transform: none; color: var(--text-2); background: var(--panel); white-space: nowrap; }
   .seg input:checked + span { background: var(--red); border-color: var(--red); color: #fff; } .seg input:focus-visible + span { outline: 2px solid var(--red-2); outline-offset: 3px; } .seg input:disabled + span { opacity: .4; }
   input[type=range] { width: 100%; accent-color: var(--red); height: 44px; margin: 0; display: block; }
-  .reads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 24px; } .reads div { background: var(--bg); padding: 16px 18px; }
-  .reads b { display: block; font: 700 clamp(30px, 3.4vw, 46px)/1 var(--cond); } .reads span { display: block; font-size: 14px; line-height: 1.35; color: var(--muted); margin-top: 6px; }
   .key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 10px; padding: 0; list-style: none; font-size: 14px; color: var(--text-2); } .key i { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 2px; vertical-align: -1px; }
   svg { display: block; width: 100%; overflow: visible; } svg text { font: 500 12px var(--font); fill: var(--muted); } #curve text { paint-order: stroke; stroke: var(--panel); stroke-width: 5px; stroke-linejoin: round; } svg text.strong { fill: var(--text); font-weight: 600; } svg .hit { cursor: pointer; } svg .hit:focus-visible { outline: 2px solid var(--red-2); }
   #tip { position: fixed; z-index: 20; pointer-events: none; background: #1a1d22; border: 1px solid var(--line-2); padding: 8px 11px; font-size: 14px; line-height: 1.4; color: var(--text-2); max-width: 240px; } #tip b { color: var(--text); font-weight: 600; }
   details { margin-top: 16px; } summary { cursor: pointer; color: var(--text-2); font-weight: 600; padding: 10px 0; }
-  .limits { margin: 0; padding: 0; list-style: none; } .limits li { border-top: 1px solid var(--line); padding: 14px 0; color: var(--text-2); } .limits li:first-child { border-top: 0; padding-top: 0; }
-  @media (max-width: 820px) { .tricks, .controls { grid-template-columns: minmax(0, 1fr); } .reads { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 820px) { .controls { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 480px) { .seg span { padding: 13px 10px; font-size: 14px; } }
 </style>
 </head>
@@ -45,74 +40,43 @@
 </header>
 <main>
   <section class="hero">
-    <p class="eyebrow">How it stays cooler</p>
-    <h1>It just does less</h1>
-    <p class="lead">An ESP32-S3 that acts as its own radio receiver gets very hot, because it listens and calculates all the time. This firmware skips most of that work. You pay for it with a little delay.</p>
+    <h1>Research</h1>
+    <p class="lead">Notes on how the low power modes work and what they should do to the chip's temperature. The graphs use the same simulator we used to pick the settings.</p>
+    <p style="max-width:46rem">None of this has run on a real board yet. The temperatures are calculated from the ESP32-S3 datasheet and two readings from real boards, so they could easily be off by 10 °C.</p>
   </section>
 
-  <section class="warn">
-    <h2>Simulated, not measured</h2>
-    <p>Low power has not run on a board yet. The temperatures here come from the chip's datasheet and one measurement on a real board. The real ones may differ by 10 °C or more.</p>
-  </section>
-
-  <section class="full" id="compare">
-    <p class="eyebrow"><i>01</i> Compared</p>
-    <h2>What is different?</h2>
-    <p class="lead">The hard part, decoding ExpressLRS with a Wi-Fi radio, is not ours. This is a modified copy of villimikko's receiver.</p>
-    <div class="scroll" tabindex="0" role="region" aria-label="Comparison of receivers">
-      <table class="compare">
-        <thead><tr><th scope="col"></th><th scope="col">Ordinary ELRS receiver</th><th scope="col">ChiplessLRS on the S3</th><th scope="col">villimikko's, on the S3</th><th scope="col">This one</th></tr></thead>
-        <tbody>
-          <tr><td>Radio</td><td>A separate LoRa chip</td><td>The ESP32's own Wi-Fi radio</td><td>The ESP32's own Wi-Fi radio</td><td>The ESP32's own Wi-Fi radio</td></tr>
-          <tr><td>Who decodes</td><td>The LoRa chip</td><td>Software</td><td>Software</td><td>Software</td></tr>
-          <tr><td>Packets used</td><td>All</td><td>All</td><td>All, but only half of each with a strong signal</td><td>1 in 8 with a good signal, all after a loss</td></tr>
-          <tr><td>Processor while waiting</td><td>Not a problem</td><td>Not described</td><td>Full clock speed</td><td>Can slow down to 80 or 40 MHz</td></tr>
-          <tr><td>Answers the radio</td><td>Yes</td><td>No</td><td>Yes, once turned on</td><td>Yes, with battery, motor and chip data</td></tr>
-          <tr><td>Output</td><td>Serial or servos</td><td>6 servos</td><td>Serial or servos</td><td>4 motors over DShot, mixed for a combat robot</td></tr>
-          <tr><td>ExpressLRS</td><td>3.x or 4.x</td><td>3.x</td><td>4.0</td><td>3.x or 4.x</td></tr>
-          <tr><td>Proven</td><td>Years of use</td><td>Shown working on servos</td><td>10 hours on a bench, 201 m outdoors</td><td>Low power: PC tests only</td></tr>
-        </tbody>
-      </table>
-    </div>
+  <section class="full" id="background">
+    <h2>Background</h2>
+    <p>A normal ELRS receiver has a LoRa chip that does the radio work. This firmware has no such chip. It records the raw signal with the ESP32's Wi-Fi radio and decodes it in software, which keeps the radio and both processor cores busy. That is why the board gets so hot.</p>
+    <p>The decoder was written by <a href="https://github.com/villimikko/esp32-s3-elrs-receiver">villimikko</a>, and this project is a modified copy of that receiver. HoarderSam's <a href="https://github.com/HoarderSam/ChiplessLRS">ChiplessLRS</a> works in a similar way and drives servos on the S3. We added the motor outputs (DShot, with mixing for a combat robot), telemetry from the ESC, support for ELRS 3.x and the low power modes described here.</p>
+    <p>If a normal receiver fits in your robot, use that. It runs cooler, has more range, and people have been flying with them for years.</p>
   </section>
 
   <section class="full" id="how">
-    <p class="eyebrow"><i>02</i> How it works</p>
-    <h2>Four ways to do less</h2>
-    <p class="lead">The radio sends the stick positions 250 times per second. In an arena, with the radio a few metres away, a robot does not need them all.</p>
-    <div class="tricks">
-      <div><h3>Record half a packet</h3><p>With a strong signal, the first half of each packet holds all the data. The second half is for repairs. This idea is villimikko's. We use it at weaker signals too.</p></div>
-      <div><h3>Sleep through packets</h3><p>Receive 1 in 8 and switch the receiver off in between. Lose one, and it receives everything again for a while.</p></div>
-      <div><h3>Wait slowly</h3><p>Between packets both processor cores only wait. They can wait at 40 MHz instead of 240 and use much less current.</p></div>
-      <div><h3>Switch the radio off</h3><p>The whole radio off between packets. Waking it costs current, so on some boards this is hotter. The board measures that itself, and keeps it only if it is cooler.</p></div>
-    </div>
+    <h2>How it saves power</h2>
+    <p>The radio sends the stick positions 250 times per second. Within a few metres of the radio nearly every packet arrives, so the board can skip most of them and the robot should still drive well. By default it receives 1 in 8 and turns the receiver off in between. After a lost packet it goes back to receiving all of them for a while.</p>
+    <p>It also stops recording halfway through each packet. The second half only holds error correction, which a strong signal doesn't need. villimikko came up with this, and we use it down to weaker signals.</p>
+    <p>Between packets the processor has nothing to do, so it can drop from 240 to 40 MHz until the next one. The last step is to turn the whole radio off as well. Turning it back on uses power too, so that one only helps on some boards (<a href="#off">more below</a>).</p>
   </section>
 
   <section class="full" id="try">
-    <p class="eyebrow"><i>03</i> Try it</p>
-    <h2>Find your own balance</h2>
-    <p class="lead">Change the two settings and watch what happens to the heat and to the delay.</p>
+    <h2>Try the settings</h2>
     <div class="controls">
       <fieldset><legend>Packets received</legend><div class="seg" id="every"></div></fieldset>
       <fieldset><legend>Clock while waiting</legend><div class="seg" id="clock"></div></fieldset>
       <div><label for="room">Room: <span id="roomText"></span></label><input id="room" type="range" min="0" max="45" value="25"></div>
     </div>
-    <div class="reads" aria-live="polite">
-      <div><b id="rTemp"></b><span id="rTempText"></span></div>
-      <div><b id="rAge"></b><span>age of the stick values, at worst</span></div>
-      <div><b id="rAim"></b><span>more aiming error, simulated driver</span></div>
-      <div><b id="rRec"></b><span>packets received per second</span></div>
-    </div>
+    <p class="lead" aria-live="polite" style="margin-top:28px">The chip would sit at about <span id="rTemp"></span> (<span id="rTempText"></span>). It receives <span id="rRec"></span> packets per second. With a good signal the stick positions are never more than <span id="rAge"></span> old<span id="rAim"></span>.</p>
 
     <div class="panel">
-      <h3>A quarter of a second</h3>
-      <p>Each block is one packet from the radio. Below: how old the stick values are that the motors follow.</p>
-      <ul class="key"><li><i style="background:var(--red-2)"></i>Received</li><li><i style="background:#3a3f47"></i>Slept through</li><li><i style="background:var(--c4)"></i>The board answers</li></ul>
+      <h3>Packets over 256 ms</h3>
+      <p>The top row shows the packets the radio sends. The line shows the age of the stick positions the motors are using.</p>
+      <ul class="key"><li><i style="background:var(--red-2)"></i>Received</li><li><i style="background:#3a3f47"></i>Skipped</li><li><i style="background:var(--c4)"></i>Telemetry reply</li></ul>
       <div id="strip"></div>
     </div>
 
     <div class="panel">
-      <h3>Where the current goes</h3>
+      <h3>Current by use</h3>
       <p id="barText"></p>
       <ul class="key" id="barKey"></ul>
       <div id="bar"></div>
@@ -120,52 +84,36 @@
   </section>
 
   <section class="full" id="price">
-    <p class="eyebrow"><i>04</i> The price</p>
-    <h2>Cooler or quicker</h2>
-    <p class="lead">Down is cooler, left is quicker. Skipping more packets soon stops helping: the lines go flat. A slower clock moves the whole line down, and switching the radio off moves it further.</p>
-    <div class="panel"><div id="curve"></div><p class="muted" style="margin:12px 0 0">Click a point to load it above. The bar on the chosen point holds 90 % of the simulated cases.</p></div>
-    <details><summary>The numbers as a table</summary><div class="scroll"><table id="table"></table></div></details>
+    <h2>Temperature and delay</h2>
+    <p>Each line is one clock setting, and each point on it is a number of skipped packets. Past 1 in 8 the chip hardly gets any cooler, but the delay keeps growing. That is why 1 in 8 is the default.</p>
+    <div class="panel"><div id="curve"></div><p class="muted" style="margin:12px 0 0">Click a point to use it in the graphs above. The vertical bar covers 90 % of the simulated cases.</p></div>
+    <details><summary>Show the numbers</summary><div class="scroll"><table id="table"></table></div></details>
   </section>
 
   <section class="full" id="off">
-    <p class="eyebrow"><i>05</i> Radio off</p>
-    <h2>When does switching off pay?</h2>
-    <p class="lead">Two things about the chip are unknown. Move them and see whether one pause saves more than waking up costs.</p>
+    <h2>Turning the radio off</h2>
+    <p>Starting the radio again takes about 110 mA for as long as it needs to wake up. If it wakes slowly and its frequency generator didn't draw much to begin with, the board ends up hotter. We don't know either number for a real board, so try both here:</p>
     <div class="controls" style="grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr))">
       <div><label for="pll">Frequency generator draws <span id="pllText"></span></label><input id="pll" type="range" min="0" max="35" value="25"></div>
       <div><label for="wake">Radio needs to wake <span id="wakeText"></span></label><input id="wake" type="range" min="0.2" max="8" step="0.1" value="2"></div>
     </div>
     <div class="panel"><h3 id="payTitle" aria-live="polite"></h3><p id="payText"></p><div id="pay"></div></div>
-    <p style="margin-top:20px">In the simulation, always switching off would be hotter in 8 % of the cases. So the board tests it first: 16 minutes on, then off, on, off and on for 8 minutes each. It keeps the mode only if the chip is more than 1 °C cooler both times. In 40,000 simulated tests it never kept it on a board where it was hotter.</p>
+    <p style="margin-top:20px">In the simulation this made the chip hotter in 8 % of the cases. Being smarter about which pauses to use doesn't fix that: on most of those boards every pause costs more than it saves.</p>
+    <p>So the board checks for itself. While connected and disarmed, it runs with the radio on for 16 minutes, then switches between off and on every 8 minutes, twice. It only keeps the mode if the chip was more than 1 °C cooler both times. In 40,000 simulated runs it never kept it on a board where it was hotter. It does sometimes miss a saving of up to about 5 °C, because the sensor only reads whole degrees.</p>
   </section>
 
-  <section class="step" id="limits">
-    <div>
-      <p class="eyebrow"><i>06</i> No magic</p>
-      <h2>What it cannot do</h2>
-      <p class="lead">If you have room for a normal receiver, use one. It is cooler, hears further and is proven.</p>
-    </div>
-    <ul class="limits">
-      <li><strong>There is a floor.</strong> With the radio left on, the chip would sit about <span id="floor"></span> °C above the room at 40 MHz even if it received nothing at all. The motors need a signal every 2 ms, so the chip can never sleep fully.</li>
-      <li><strong>It reacts later.</strong> At 1 in 8 the stick values are up to 36 ms old instead of 8. That is little next to human reaction time, but it is not zero.</li>
-      <li><strong>It needs a good signal.</strong> When packets get lost it receives everything again, and runs hotter.</li>
-      <li><strong>A closed robot is hotter.</strong> All numbers are for a bare board in open air. A warm motor controller next to it adds to that.</li>
-      <li><strong>Switching the radio off cannot help every board.</strong> If its frequency generator draws little and the radio wakes slowly, waking costs more than the pause saves. No choice of pauses solves that. The best such a board can do is leave the radio on, and it finds that out by itself.</li>
-      <li><strong>It uses undocumented parts of the chip.</strong> The maker does not support this, and it may damage the board.</li>
-    </ul>
+  <section class="full" id="limits">
+    <h2>Known problems</h2>
+    <p>The motors need a signal every 2 ms, so the chip can't go to sleep properly. With the radio left on, it would sit about <span id="floor"></span> °C above room temperature at 40 MHz even without receiving a single packet.</p>
+    <p>All the temperatures are for a bare board in open air. Inside a closed robot, next to a warm ESC, it will be hotter. It also heats up when the signal is bad, because it then receives every packet.</p>
+    <p>The receiver relies on parts of the chip that Espressif doesn't document or support. It might damage the board.</p>
   </section>
 
-  <section class="step" id="method">
-    <div>
-      <p class="eyebrow"><i>07</i> Method</p>
-      <h2>How we got the numbers</h2>
-    </div>
-    <div>
-      <p>The real packet planner from the firmware runs on a PC and decides which packets to receive. The currents come from the ESP32-S3 datasheet.</p>
-      <p>Many things are unknown, such as how long decoding takes. So the simulator guesses each of them at random, 4000 times, and keeps only the guesses that agree with a measurement on villimikko's board. The graphs show the middle of those cases.</p>
-      <p>The aiming error comes from a simple simulated driver with 0.2 s reaction time who follows a moving opponent.</p>
-      <p><a href="https://github.com/Matheus3007/esp32-s3-elrs-receiver/blob/main/tests/heat_sim.c">Simulator</a> · <a href="https://github.com/Matheus3007/esp32-s3-elrs-receiver/blob/main/LOW_POWER.md">Details and test plan</a> · <a href="https://github.com/villimikko/esp32-s3-elrs-receiver">villimikko's receiver</a> · <a href="https://github.com/HoarderSam/ChiplessLRS">ChiplessLRS</a></p>
-    </div>
+  <section class="full" id="method">
+    <h2>About the simulation</h2>
+    <p>The simulator runs the same code that decides which packets to receive on the board, and takes the currents from the ESP32-S3 datasheet. Some values we don't know, such as how long decoding takes. For those it tries thousands of random combinations and keeps the 4000 that match a temperature villimikko measured. The graphs show the middle of those 4000. The radio-off lines assume the check above has been done.</p>
+    <p>For steering, it simulates a driver with a 0.2 s reaction time trying to stay pointed at a moving opponent.</p>
+    <p>The code is in <a href="https://github.com/Matheus3007/esp32-s3-elrs-receiver/blob/main/tests/heat_sim.c">heat_sim.c</a>. <a href="https://github.com/Matheus3007/esp32-s3-elrs-receiver/blob/main/LOW_POWER.md">LOW_POWER.md</a> has the details and the steps for testing on a board.</p>
   </section>
 </main>
 <div id="tip" role="status" hidden></div>
@@ -173,7 +121,7 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id), NS = "http://www.w3.org/2000/svg", css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  const PARTS = ["Waiting", "Frequency generator", "Decoding and control", "Receiver", "Answers"], EVERY = [1, 2, 4, 8, 16], CLOCK = [240, 80, 40, 3], clk = (c) => c === 3 ? "40 MHz, radio off" : c + " MHz";
+  const PARTS = ["Waiting", "Frequency generator", "Decoding and control", "Receiver", "Telemetry replies"], EVERY = [1, 2, 4, 8, 16], CLOCK = [240, 80, 40, 3], clk = (c) => c === 3 ? "40 MHz, radio off" : c + " MHz";
   const state = { every: 8, clock: 240 }, mode = (e, c) => HEAT.modes.find((m) => m.every === e && m.clock === c), name = (e) => e === 0 ? "None" : e === 1 ? "All" : "1 in " + e;
   const el = (tag, attrs, parent, text) => { const x = document.createElementNS(NS, tag); for (const k in attrs) x.setAttribute(k, attrs[k]); if (text !== undefined) x.textContent = text; parent.append(x); return x; };
   const svg = (id, h, label) => { const box = $(id), w = Math.max(260, box.clientWidth); box.textContent = ""; const s = el("svg", { viewBox: `0 0 ${w} ${h}`, height: h, role: "group", "aria-label": label }, box); return [s, w]; };
@@ -184,16 +132,16 @@
     node.addEventListener("focus", () => { const r = node.getBoundingClientRect(); show(r.x + r.width / 2, r.y, title, text); }); node.addEventListener("blur", hide); };
 
   function strip() {
-    const s = HEAT.strips[state.every], n = s.length, [g, w] = svg("strip", 178, "Packets received and age of the stick values over 256 milliseconds"), left = 34, step = (w - left) / n, top = 92, h = 58, max = 72;
+    const s = HEAT.strips[state.every], n = s.length, [g, w] = svg("strip", 178, "Packets received and age of the stick positions over 256 milliseconds"), left = 34, step = (w - left) / n, top = 92, h = 58, max = 72;
     el("text", { x: 0, y: 24 }, g, "Sent"); let age = 0; for (let i = n - 1; i >= 0 && s[i] !== "R"; i--) age++;
     for (const v of [0, 36, 72]) { const y = top + h - v / max * h; el("line", { x1: left, x2: w, y1: y, y2: y, stroke: "rgba(255,255,255,.1)" }, g); el("text", { x: left - 8, y: y + 4, "text-anchor": "end" }, g, v); }
-    el("text", { x: left, y: top - 10 }, g, "Age of the stick values, ms");
+    el("text", { x: left, y: top - 10 }, g, "Age of the stick positions, ms");
     let d = "";
     for (let i = 0; i < n; i++) {
       const got = s[i] === "R", x = left + i * step; age = got ? 1 : age + 1; const ms = age * 4, y = top + h - ms / max * h;
       el("rect", { x: x + .75, width: Math.max(1, step - 1.5), y: got ? 4 : s[i] === "T" ? 4 : 18, height: got || s[i] === "T" ? 34 : 6, rx: 1, fill: got ? css("--red-2") : s[i] === "T" ? css("--c4") : "#3a3f47" }, g);
       d += (i ? "L" : "M") + x + " " + y + "L" + (x + step) + " " + y;
-      const hit = el("rect", { x, width: step, y: 0, height: top + h, fill: "transparent" }, g); hover(hit, got ? "Received" : s[i] === "T" ? "The board answers" : "Slept through", `Stick values ${ms} ms old`);
+      const hit = el("rect", { x, width: step, y: 0, height: top + h, fill: "transparent" }, g); hover(hit, got ? "Received" : s[i] === "T" ? "Telemetry reply" : "Skipped", `Stick positions ${ms} ms old`);
     }
     el("path", { d, fill: "none", stroke: css("--red-2"), "stroke-width": 2, "pointer-events": "none" }, g);
     el("text", { x: left, y: 172 }, g, "0 ms"); el("text", { x: w, y: 172, "text-anchor": "end" }, g, n * 4 + " ms");
@@ -204,13 +152,13 @@
       let x = 0; const k = (w - 4) / max; el("text", { x: 0, y: y + 12, class: "strong" }, g, `${label}: ${Math.round(r.mA)} mA`);
       r.parts.forEach((v, i) => { const width = Math.max(0, v * k - 2); if (width > .5) { const b = el("rect", { x, y: y + 20, width, height: 24, rx: 2, fill: css("--c" + i) }, g); hover(b, PARTS[i], `${v.toFixed(1)} mA, ${Math.round(100 * v / r.mA)} % of the total`); } x += v * k; });
     });
-    const saved = Math.round(100 * (1 - m.mA / base.mA)); $("barText").textContent = m === base ? "This is the hottest setting while connected. Pick another one to compare." : `Your setting uses ${saved} % less current than receiving everything.`;
+    const saved = Math.round(100 * (1 - m.mA / base.mA)); $("barText").textContent = m === base ? "This is the setting the others are compared with." : `${saved} % less than receiving every packet at 240 MHz.`;
   }
   function curve() {
-    const H = 380, [g, w] = svg("curve", H, "Temperature above the room against the age of the stick values"), L = 38, R = w - 74, T = 26, B = H - 48, X = (v) => L + v / 72 * (R - L), Y = (v) => B - (v - 10) / 70 * (B - T);
+    const H = 380, [g, w] = svg("curve", H, "Temperature above the room against the age of the stick positions"), L = 38, R = w - 74, T = 26, B = H - 48, X = (v) => L + v / 72 * (R - L), Y = (v) => B - (v - 10) / 70 * (B - T);
     for (let v = 10; v <= 80; v += 10) { el("line", { x1: L, x2: R, y1: Y(v), y2: Y(v), stroke: "rgba(255,255,255,.08)" }, g); el("text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end" }, g, v); }
     for (let v = 0; v <= 70; v += 10) el("text", { x: X(v), y: B + 20, "text-anchor": "middle" }, g, v);
-    el("text", { x: 0, y: 12 }, g, "°C above the room"); el("text", { x: R, y: B + 40, "text-anchor": "end" }, g, "Oldest stick values, ms");
+    el("text", { x: 0, y: 12 }, g, "°C above the room"); el("text", { x: R, y: B + 40, "text-anchor": "end" }, g, "Oldest stick positions, ms");
     const f = HEAT.floor; el("line", { x1: L, x2: R, y1: Y(f.mid), y2: Y(f.mid), stroke: css("--text-2"), "stroke-dasharray": "3 5" }, g); el("text", { x: L + 6, y: B - 8 }, g, `Dashed: receives nothing, radio on (${Math.round(f.mid)} °C)`);
     for (const c of CLOCK) {
       const on = c === state.clock, pts = EVERY.map((e) => mode(e, c)), color = on ? css("--red-2") : "#737c88";
@@ -229,14 +177,14 @@
   }
   function draw() {
     const m = mode(state.every, state.clock), room = Number($("room").value);
-    $("roomText").textContent = room + " °C"; $("rTemp").textContent = `≈ ${Math.round(room + m.mid)} °C`; $("rTempText").textContent = `inside the chip, open air (${Math.round(room + m.lo)} to ${Math.round(room + m.hi)})`;
-    $("rAge").textContent = m.max + " ms"; $("rAim").textContent = "+" + HEAT.steer[state.every].toFixed(1) + " %"; $("rRec").textContent = Math.round(m.rec); strip(); bar(); curve(); pay();
+    $("roomText").textContent = room + " °C"; $("rTemp").textContent = `${Math.round(room + m.mid)} °C`; $("rTempText").textContent = `most cases fall between ${Math.round(room + m.lo)} and ${Math.round(room + m.hi)}`;
+    $("rAge").textContent = m.max + " ms"; $("rAim").textContent = state.every === 1 ? "" : `, which makes the simulated driver aim ${HEAT.steer[state.every].toFixed(1)}\u00a0% worse`; $("rRec").textContent = Math.round(m.rec); strip(); bar(); curve(); pay();
   }
   // One pause at 1 in 8: about 32 ms between two packets, less decoding. Waking: receiver on, one core busy at 240 MHz instead of waiting at 40, about 110 mA.
   function pay() {
     const pll = Number($("pll").value), wake = Number($("wake").value), off = 32 - wake * 1.125 - .2, save = pll * off / 1000, cost = 110 * wake / 1000, good = save > cost;
-    $("pllText").textContent = pll + " mA"; $("wakeText").textContent = wake.toFixed(1) + " ms"; $("payTitle").textContent = good ? "Pays: the board keeps it" : "Does not pay: the board leaves the radio on";
-    $("payText").textContent = good ? "Close to the limit it also leaves the radio on, because its sensor only shows whole degrees." : "Switched off, this board would be hotter.";
+    $("pllText").textContent = pll + " mA"; $("wakeText").textContent = wake.toFixed(1) + " ms"; $("payTitle").textContent = good ? "Cooler with the radio off" : "Hotter with the radio off";
+    $("payText").textContent = good ? "If the difference is small, the board may still leave the radio on." : "The board would leave the radio on.";
     const [g, w] = svg("pay", 112, "Charge saved in one pause, compared with the charge for waking up");
     [["Saved by the pause", save, "--c2", 0], ["Spent on waking up", cost, "--c1", 58]].forEach(([label, v, color, y]) => { el("text", { x: 0, y: y + 12, class: "strong" }, g, `${label}: ${v.toFixed(2)} mA·s`); const b = el("rect", { x: 0, y: y + 20, width: Math.max(1, v / 1.12 * w), height: 24, rx: 2, fill: css(color) }, g); hover(b, label, `${v.toFixed(2)} mA·s for each pause`); });
   }

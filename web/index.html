@@ -21,7 +21,7 @@
     <a href="#install" aria-label="Install"><i>01</i><span>Install</span></a>
     <a href="#radio" aria-label="Bind"><i>02</i><span>Bind</span></a>
     <a href="#low-power" aria-label="Low power"><i>03</i><span>Low power</span></a>
-    <a href="#limits" aria-label="Limits"><i>04</i><span>Limits</span></a>
+    <a href="#limits" aria-label="Temperature"><i>04</i><span>Temperature</span></a>
   </nav>
   <nav class="tabs" aria-label="Pages"><a href="./" aria-current="page">Flasher</a><a href="research.html">Research</a></nav>
 </header>
@@ -29,12 +29,7 @@
   <section class="hero">
     <p class="eyebrow">ESP32-S3 · ExpressLRS · DShot</p>
     <h1>Flasher</h1>
-    <p class="lead">Turns a bare ESP32-S3 into the robot's radio receiver and motor controller. No radio chip.</p>
-    <ul class="figs">
-      <li><b>250 Hz</b><span>ExpressLRS 3.x or 4.x</span></li>
-      <li><b>4×</b><span>motors, DShot</span></li>
-      <li><b>1 in 8</b><span>packets received in low power</span></li>
-    </ul>
+    <p class="lead">Installs the Rebot firmware on an ESP32-S3. The board then receives ExpressLRS (3.x or 4.x, 250 Hz) with its own Wi-Fi radio and drives up to four motors over DShot.</p>
   </section>
 
   <section id="unsupported" class="warn" hidden>
@@ -45,20 +40,20 @@
   <section class="warn">
     <h2>Before you start</h2>
     <ul>
-      <li><strong>Experimental.</strong> Low power has been simulated on a PC only, never run on a board.</li>
-      <li><strong>The board gets hot.</strong> 91 °C was measured inside the chip while it searched for a radio, and it was still rising. Fit a heatsink and stay with it.</li>
-      <li><strong>Disconnect the battery and take the weapon off.</strong> Never connect the ESC's <code>+</code> wire to the board: it is battery voltage.</li>
+      <li>This is experimental. The low power modes have only been tested in a simulation, never on a board.</li>
+      <li>The board gets hot. We measured 91 °C inside the chip while it was searching for a radio, and it was still climbing. Put a heatsink on it and don't leave it alone.</li>
+      <li>Disconnect the battery and take the weapon off first. Never connect the ESC's <code>+</code> wire to the board, because it carries battery voltage.</li>
     </ul>
   </section>
 
   <section class="step" id="install">
     <div>
       <p class="eyebrow"><i>01</i> Install</p>
-      <h2>Put it on the board</h2>
-      <p class="lead">Any ESP32-S3 with at least 2 MB of flash and its own USB port, on a USB data cable.</p>
+      <h2>Install the firmware</h2>
+      <p class="lead">You need an ESP32-S3 with a USB port of its own and at least 2 MB of flash, and a USB cable that carries data.</p>
     </div>
     <div>
-      <p>Pick the port named <strong>USB JTAG/serial debug unit</strong>. Not in the list? Hold BOOT while plugging the board in.</p>
+      <p>Pick the port named <strong>USB JTAG/serial debug unit</strong>. If it isn't in the list, hold BOOT while you plug the board in.</p>
       <div class="row">
         <esp-web-install-button manifest="manifest-install.json">
           <button slot="activate">Install on a new board</button><span slot="unsupported"></span><span slot="not-allowed">Open this page over HTTPS.</span>
@@ -74,9 +69,9 @@
   <section class="step" id="radio">
     <div>
       <p class="eyebrow"><i>02</i> Bind</p>
-      <h2>Match your radio</h2>
+      <h2>Bind to your radio</h2>
       <p class="lead">Set the radio to 250 Hz, Wide switches, telemetry 1:128.</p>
-      <p class="muted">The phrase goes from this page to the board over USB and nowhere else. The board stores the key made from it, not the phrase.</p>
+      <p class="muted">The phrase is only sent to the board over USB. The board stores a key made from it and not the phrase itself.</p>
     </div>
     <div>
       <label for="phrase">Binding phrase, the same as in the radio</label>
@@ -92,18 +87,18 @@
   <section class="step" id="low-power">
     <div>
       <p class="eyebrow"><i>03</i> Low power</p>
-      <h2>Run cooler</h2>
-      <p class="lead">With a good signal the board receives some of the packets and sleeps through the rest. After a miss it receives everything.</p>
-      <p>Test a new board with low power off first. Then a problem can only be the radio link.</p>
+      <h2>Choose a power mode</h2>
+      <p class="lead">To stay cooler, the board can skip most packets while the signal is good. If it loses one, it receives all of them again for a while.</p>
+      <p>On a new board, start with every packet and check that it connects before you try the others.</p>
     </div>
     <div>
       <fieldset class="choices"><legend>Mode</legend>
-        <label class="choice"><input type="radio" name="power" value="8 8 1 0" checked><b>Low power</b><span>1 packet in 8. Stick positions are at most 36 ms old with a good signal.</span></label>
-        <label class="choice"><input type="radio" name="power" value="8 8 1 1"><b>Cool</b><span>The same, and the processor drops to 80 MHz while it waits.</span></label>
-        <label class="choice"><input type="radio" name="power" value="8 8 1 2"><b>Cooler</b><span>The same at 40 MHz.</span></label>
-        <label class="choice"><input type="radio" name="power" value="8 8 1 3"><b>Coolest</b><span>The same, and the whole radio off between packets. First the board tests for about 50 minutes whether that is cooler, and only then keeps it. For that, leave it connected to the radio and disarmed. The riskiest mode until it has run on a board.</span></label>
-        <label class="choice"><input type="radio" name="power" value="4 8 1 2"><b>Quick and cool</b><span>1 packet in 4 while armed, at most 20 ms old, and 40 MHz while it waits. As risky as Cooler.</span></label>
-        <label class="choice"><input type="radio" name="power" value="1 1 0 0"><b>Off</b><span>Every packet, and no pauses while searching. The hottest.</span></label>
+        <label class="choice"><input type="radio" name="power" value="8 8 1 0" checked><b>1 in 8</b><span>The default. Receives one packet in eight, so stick positions are up to 36 ms old.</span></label>
+        <label class="choice"><input type="radio" name="power" value="8 8 1 1"><b>1 in 8, 80 MHz</b><span>Also slows the processor down between packets.</span></label>
+        <label class="choice"><input type="radio" name="power" value="8 8 1 2"><b>1 in 8, 40 MHz</b><span>Slows it down further.</span></label>
+        <label class="choice"><input type="radio" name="power" value="8 8 1 3"><b>1 in 8, 40 MHz, radio off</b><span>Also turns the radio off between packets, if that turns out to be cooler on your board. The board needs about 50 minutes to find out, connected and disarmed. This is the mode most likely to have problems.</span></label>
+        <label class="choice"><input type="radio" name="power" value="4 8 1 2"><b>1 in 4, 40 MHz</b><span>Less delay while armed, up to 20 ms.</span></label>
+        <label class="choice"><input type="radio" name="power" value="1 1 0 0"><b>Every packet</b><span>No power saving. Stick positions are up to 8 ms old, and the board runs hottest.</span></label>
       </fieldset>
       <div class="row"><button id="savePower">Save mode</button><button id="check" class="second">Check the board</button></div>
       <div id="powerStatus" class="status" role="status"></div>
@@ -113,23 +108,22 @@
 
   <section class="step" id="limits">
     <div>
-      <p class="eyebrow"><i>04</i> Limits</p>
-      <h2>How cool can it get?</h2>
-      <p class="lead">Skipping packets stops helping at about 1 in 8. After that, the slower clock and switching the radio off do the work.</p>
-      <p>Simulated, not measured: 4000 random cases that all agree with a measurement on a real board. The brackets hold 90 % of them. Open air, connected, no heatsink.</p>
-      <p><a href="research.html">See why, and play with the settings</a></p>
+      <p class="eyebrow"><i>04</i> Temperature</p>
+      <h2>Expected temperatures</h2>
+      <p>These come from a simulation of a bare board in open air, without a heatsink and connected to a radio with telemetry at 1:128. The range in brackets covers 90 % of the simulated cases.</p>
+      <p><a href="research.html">How the modes work</a></p>
     </div>
     <div>
       <table>
-        <thead><tr><th scope="col">Mode</th><th scope="col">Oldest sticks</th><th scope="col">°C above room</th></tr></thead>
+        <thead><tr><th scope="col">Mode</th><th scope="col">Max delay</th><th scope="col">°C above room</th></tr></thead>
         <tbody>
-          <tr><td>Off</td><td>8 ms</td><td>60 <small>(50–72)</small></td></tr>
-          <tr><td>Low power</td><td>36 ms</td><td>48 <small>(40–58)</small></td></tr>
-          <tr><td>Cool</td><td>36 ms</td><td>43 <small>(35–52)</small></td></tr>
-          <tr><td>Quick and cool</td><td>20 ms</td><td>39 <small>(31–47)</small></td></tr>
-          <tr><td>Cooler</td><td>36 ms</td><td>36 <small>(29–44)</small></td></tr>
-          <tr><td>Coolest</td><td>36 ms</td><td>26 <small>(19–37)</small></td></tr>
-          <tr class="floor"><td>Receives nothing, 40 MHz, radio on</td><td>–</td><td>31 <small>(24–38)</small></td></tr>
+          <tr><td>Every packet</td><td>8 ms</td><td>60 <small>(50–72)</small></td></tr>
+          <tr><td>1 in 8</td><td>36 ms</td><td>48 <small>(40–58)</small></td></tr>
+          <tr><td>1 in 8, 80 MHz</td><td>36 ms</td><td>43 <small>(35–52)</small></td></tr>
+          <tr><td>1 in 4, 40 MHz</td><td>20 ms</td><td>39 <small>(31–47)</small></td></tr>
+          <tr><td>1 in 8, 40 MHz</td><td>36 ms</td><td>36 <small>(29–44)</small></td></tr>
+          <tr><td>1 in 8, 40 MHz, radio off</td><td>36 ms</td><td>26 <small>(19–37)</small></td></tr>
+          <tr class="floor"><td>No packets at all, 40 MHz</td><td>–</td><td>31 <small>(24–38)</small></td></tr>
         </tbody>
       </table>
     </div>
@@ -198,7 +192,7 @@
     const all = await session(async (ask) => [...await ask("RB?", (l) => l.startsWith("RBS ") && l.includes("chip=")), ...await ask("RBLOW?", (l) => l.startsWith("RBL cfg")), ...await ask("TXVER?", (l) => l.startsWith("TXS elrs="))]);
     const chip = /chip=(-?\d+)C/.exec(all[0]), link = /link_ms=(-?\d+)/.exec(all[0]), ms = link ? Number(link[1]) : -1;
     say("powerStatus", `Chip ${chip ? chip[1] : "?"} °C, ` + (ms < 0 ? "no radio heard since power-on." : ms <= 250 ? "connected to the radio." : `last packet ${ms < 10000 ? ms + " ms" : Math.round(ms / 1000) + " s"} ago.`), ms >= 0 && ms <= 250 ? "ok" : "");
-    const off = /radio_off=(\w+) done=(\d+)/.exec(all.join("\n")), about = off && { trial: "Trying the radio-off mode.", measuring: `Testing whether radio off is cooler: ${off[2]} % done.`, yes: "Radio off between packets: cooler on this board, in use.", not_cooler: "Radio off is not cooler on this board, so it is not used.", waiting: "Radio-off test waiting: connect the radio and disarm.", ended: "Radio off lost packets, so it is not used until the next start." }[off[1]];
+    const off = /radio_off=(\w+) done=(\d+)/.exec(all.join("\n")), about = off && { trial: "Trying out the radio-off mode.", measuring: `Checking if it runs cooler with the radio off, ${off[2]} % done.`, yes: "It runs cooler with the radio off between packets, so that is in use.", not_cooler: "It does not run cooler with the radio off, so the radio stays on.", waiting: "The radio-off check starts once the radio is connected and the robot is disarmed.", ended: "Turning the radio off lost packets, so the radio stays on until the next restart." }[off[1]];
     if (about) $("powerStatus").textContent += " " + about;
     $("report").hidden = false; $("report").textContent = all.filter((l) => l.startsWith("RB") || l.startsWith("TXS")).join("\n");
   });
