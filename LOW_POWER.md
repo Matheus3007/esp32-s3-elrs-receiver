@@ -55,7 +55,7 @@ Degrees above the room, 250 Hz, connected, board in open air:
 | ... and 80 MHz while waiting | 36 ms | 73 mA | 43 °C (35 to 52) |
 | **... and 40 MHz while waiting** | 36 ms | 60 mA | **36 °C (29 to 44)** |
 | 1 in 4, 1:128, 40 MHz while waiting | 20 ms | 65 mA | 39 °C (31 to 47) |
-| ... and the whole radio off between packets | 36 ms | 43 mA | 26 °C (19 to 38) |
+| **... and the radio off, where the board finds that cooler** | 36 ms | 44 mA | **26 °C (19 to 37)** |
 | *Floor: receives nothing, 240 MHz* | - | 76 mA | 45 °C (37 to 54) |
 | *Floor: receives nothing, 40 MHz* | - | 52 mA | 31 °C (24 to 38) |
 | Searching without pauses | - | 123 mA | 74 °C (66 to 82) |
@@ -95,16 +95,29 @@ Off by default, because a mistake here could cost packets or restart the board, 
 
 The fourth number of `RBLOW` set to `3`: 40 MHz while waiting, and the radio's frequency generator off too. Off by default. **This is the riskiest setting, and nobody knows yet whether it works.**
 
-In the simulation it saves 18 mA more at 1 in 8 (-3 to 27). It is cooler in 92 % of the draws, not in all: the radio must come back before each packet, and that costs current. It is always cooler if the radio needs less than 2 ms for that and the generator draws more than 5 mA. Neither is known. In the worst draw it costs 21 mA more.
+Always used, it would save 18 mA more at 1 in 8 (-3 to 27), but it would be hotter in 8 % of the draws (30 % at 1 in 4). The radio must come back before each packet, which costs about 110 mA for as long as it takes. Where the frequency generator draws little and the radio is slow, that is more than the pause saves.
+
+**Can that be solved? Not by choosing pauses.** `tests/heat_sim.c` tries it: of the 329 hotter draws, even a perfect choice of pauses helps in 112 only, by 1.4 mA at most. In the other 217 every single pause costs more than it saves. There the best possible is not to use the mode.
+
+**So the board measures it**, because nobody knows what the generator draws. Connected and not armed: 16 minutes with the radio on, then off, on, off, on for 8 minutes each. The end of each time off is compared with the times on before and after it, which cancels a steady drift. The sensor gives whole degrees, so a difference between averages can be wrong by one degree. Only more than one degree cooler, both times, counts. The result is stored.
+
+In 40,000 simulated measurements, with other boards, rooms and sensors, it was never kept where it was hotter. It saves 11 °C at 1 in 8 (0 to 17) and 6 °C at 1 in 4 (0 to 14) compared with setting `2`. The price: a saving below about 5 °C can be missed.
 
 So the firmware protects itself:
 
+- Until the measurement has shown that it is cooler, it is never used while armed. Not cooler: it works like setting `2`. Send the `RBLOW` line again to measure again.
+- A measurement holds for the same packet rate, and for as many or fewer packets and replies. If the radio later needs over 25 % longer to come back, it measures again.
 - It measures how long the radio takes to come back, and starts that much earlier. If a pause is too short, the radio stays on.
 - The first 64 pauses must go well with the arm switch off. Until then it is never used while armed.
 - 8 lost packets in a row right after a pause end it, and so does a steady loss of more than 1 in 11. It then works like setting `2`.
 - If it fails in the trial, not armed, the board stores setting `2` and restarts.
 
 `tests/gen_test.c` checks these rules with a made-up radio: slow, uneven, dead after each pause, or with packets lost for other reasons. It cannot check whether the real radio comes back.
+
+## Outside the chip
+
+- **A capacitor does not help.** The heat comes from energy that the chip uses, and a capacitor only stores it and gives it back.
+- **A small switching converter (buck, 3.3 V) might help much.** Many small boards make 3.3 V from 5 V with a linear regulator. That turns a third of the power into heat (1.7 of 5 V), close to the chip. A converter away from the board, feeding the 3.3 V pin, takes most of that heat elsewhere. Not tried. Check first which regulator your board has, and never connect USB or 5 V at the same time.
 
 ## Settings
 
@@ -114,8 +127,8 @@ Over USB, stored on the board, refused while armed:
 |---|---|
 | `RBLOW 8 8 1 0` | armed 1 in 8, not armed 1 in 8, pauses while searching, always 240 MHz. The default |
 | `RBLOW 8 8 1 1` | the same with 80 MHz while waiting |
-| `RBLOW 8 8 1 2` | the same with 40 MHz while waiting: the coolest without risk to the radio |
-| `RBLOW 8 8 1 3` | the same, and the whole radio off between packets: only for tests on the bench |
+| `RBLOW 8 8 1 2` | the same with 40 MHz while waiting: cool, and the radio stays on |
+| `RBLOW 8 8 1 3` | the same, and the whole radio off between packets, if the board finds that cooler: the coolest |
 | `RBLOW 4 8 1 2` | armed 1 in 4, 40 MHz while waiting: quicker sticks, almost as cool |
 | `RBLOW 4 8 1 0` | armed 1 in 4: quicker sticks |
 | `RBLOW 1 1 0 0` | off: every packet, no pauses |
@@ -160,7 +173,7 @@ Each run takes 15 minutes. Give the real room temperature each time. If 40 MHz f
 
 **6. The frequency generator.** Radio off, robot not armed. Send `RBRF 180`. The receiver rests for 3 minutes, then the whole radio is off for 3 minutes, then it rests again. Compare the last `rest` value before with `first chip=`, the value right after the radio comes back. If the difference is more than about 5 °C and `wake_us` is below 2000, step 7 is worth trying. The sensor may show nonsense during `off`.
 
-**7. The radio off between packets.** Only after steps 1 to 6. Arm switch off, radio on, then `RBLOW 8 8 1 3` and `RBLOG 1`. `gen=trial` must become `gen=yes` within a few seconds. `off=` is the share of time the radio is off, `wake=` the time it needs, in µs. If the board restarts and `RBLOW?` shows `clock=2`, it does not work on this board. Otherwise compare it with `8 8 1 2` as in step 2.
+**7. The radio off between packets.** Only after steps 1 to 6. Arm switch off, radio on, then `RBLOW 8 8 1 3` and `RBLOG 1`. `gen=trial` must become `gen=measuring` within a few seconds, and after 20 to 50 minutes `gen=yes` or `gen=not_cooler`. `RBLOW?` shows how far it is (`done=`, in %). Do not arm, move the board or switch the radio off meanwhile: that starts the measurement again. `off=` is the share of time the radio is off, `wake=` the time it needs, in µs. If the board restarts and `RBLOW?` shows `clock=2`, it does not work on this board. Otherwise compare it with `8 8 1 2` as in step 2.
 
 ### Good enough when
 

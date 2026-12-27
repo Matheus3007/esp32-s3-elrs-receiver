@@ -42,5 +42,9 @@ int main(void) {
     check(stops, "15 % or more lost because of it: ended within 2000 pauses");
     { const out_t o = run((radio_t){.wake = 1000, .dies = 2}, 600, 10); printf("        ended after %d pauses\n", o.ended_after); check(o.ended && o.ended_after <= 8, "every first packet lost: ended after 8 pauses, while not armed"); }
     { const out_t o = run((radio_t){.wake = 1000, .loss = 0, .dies = 0}, 600, 10); check(o.off > .7 && !o.lost, "a good radio that needs 1 ms: off for over 70 % of the time, nothing lost"); }
+    { met_result_t r = {1, 4, 64, 0, 250, 1000}; gen_t g = {.mean = 1200, .uses = GEN_TRIAL}; bool ok = met_holds(&r, 4, 64, 250, &g) && met_holds(&r, 8, 128, 250, &g) && met_holds(&r, 8, 0, 250, &g);
+      ok &= !met_holds(&r, 2, 64, 250, &g) && !met_holds(&r, 8, 32, 250, &g) && !met_holds(&r, 8, 128, 500, &g); g.mean = 1300; ok &= !met_holds(&r, 8, 128, 250, &g); g.mean = 1000; g.known = true; g.wake = 1000; gen_woke(&g, 8000); ok &= met_holds(&r, 8, 128, 250, &g); r.result = 2; ok &= !met_holds(&r, 8, 128, 250, &g); r.result = 0; ok &= !met_holds(&r, 8, 128, 250, &g);
+      check(ok, "a measurement holds for longer pauses only, at the same rate, with a radio that is not slower"); }
+    { meter_t m = {0}; int s = 0, r; while (!(r = met_step(&m, met_off(&m) ? 50 : 52, 2))) s += 2; check(r == 1 && s < 6 * MET_S && s > 5 * MET_S, "two degrees cooler: found after 48 minutes"); m = (meter_t){0}; while (!(r = met_step(&m, met_off(&m) ? 51 : 52, 2))); check(r == -1, "one degree is not enough: the sensor gives whole degrees"); }
     printf(failed ? "%d FAILED\n" : "all passed\n", failed); return failed != 0;
 }

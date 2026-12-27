@@ -1,4 +1,4 @@
-// Made by tests/heat_sim.c. Simulated, not measured. parts, mA: waiting, frequency generator, cores, receiver, replies. lo, mid, hi: degrees above the room.
+// Made by tests/heat_sim.c. Simulated, not measured. parts, mA: waiting, frequency generator, cores, receiver, replies. lo, mid, hi: degrees above the room. clock 3: 40 MHz and the radio off between packets, where the board has measured that this is cooler.
 const HEAT = {
   modes: [
     { every: 1, clock: 240, rec: 248.0, avg: 4.0, max: 8, mA: 101.2, lo: 49.5, mid: 60.4, hi: 72.2, parts: [46.27, 19.27, 15.97, 17.76, 1.92] },
@@ -16,6 +16,11 @@ const HEAT = {
     { every: 4, clock: 40, rec: 64.8, avg: 10.2, max: 20, mA: 65.4, lo: 31.5, mid: 39.1, hi: 47.2, parts: [27.86, 26.06, 4.92, 4.64, 1.92] },
     { every: 8, clock: 40, rec: 35.9, avg: 18.0, max: 36, mA: 60.3, lo: 28.9, mid: 36.1, hi: 43.7, parts: [25.54, 27.13, 3.18, 2.57, 1.92] },
     { every: 16, clock: 40, rec: 21.5, avg: 33.0, max: 68, mA: 57.8, lo: 27.6, mid: 34.6, hi: 42.0, parts: [24.38, 27.67, 2.30, 1.54, 1.92] },
+    { every: 1, clock: 3, rec: 248.0, avg: 4.0, max: 8, mA: 96.9, lo: 45.0, mid: 57.9, hi: 71.8, parts: [41.97, 19.27, 15.97, 17.76, 1.92] },
+    { every: 2, clock: 3, rec: 126.6, avg: 6.1, max: 12, mA: 73.0, lo: 32.7, mid: 43.9, hi: 54.6, parts: [32.81, 18.84, 8.64, 10.79, 1.92] },
+    { every: 4, clock: 3, rec: 64.8, avg: 10.2, max: 20, mA: 55.7, lo: 23.7, mid: 32.8, hi: 44.4, parts: [27.86, 12.93, 4.92, 8.03, 1.92] },
+    { every: 8, clock: 3, rec: 35.9, avg: 18.0, max: 36, mA: 44.4, lo: 19.0, mid: 25.5, hi: 37.4, parts: [25.54, 6.79, 3.18, 6.93, 1.92] },
+    { every: 16, clock: 3, rec: 21.5, avg: 33.0, max: 68, mA: 36.6, lo: 16.4, mid: 21.5, hi: 29.1, parts: [24.38, 2.82, 2.30, 5.22, 1.92] },
   ],
   floor: { lo: 24.1, mid: 30.9, hi: 37.9 },
   strips: {      // one letter per packet: received, slept through, telemetry reply

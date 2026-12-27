@@ -1183,7 +1183,7 @@ static void elrs_dual_run(unsigned count, unsigned uid, unsigned rate, bool auto
         int b = 0;
         int64_t tw0 = esp_timer_get_time(); bool before_reply = false, held = false, half = false;
         if (claimed) { claimed = false; hold.busy = false; }        // that recording did not happen
-        if (combo.active && tw0 >= robot_temp_at) { robot_temp_at = tw0 + 2000000; robot_chip = chip_temp(); }        // here: the sensor shares a bus with the radio, which this core tunes
+        if (combo.active && tw0 >= robot_temp_at) { robot_temp_at = tw0 + 2000000; robot_chip = chip_temp(); gen_measure(tw0, robot_chip); }        // here: the sensor shares a bus with the radio, which this core tunes
         if (combo.active && ELRS_SERIAL_PENDING()) { lost_why = LOST_SERIAL; clean_poll(); }
         if (bind_run) bind_poll();
         if (combo.active) lp_log(tw0);

@@ -8,6 +8,7 @@
 // Low power settings are here too: RBLOW armed idle search clock (low_power.h). RBLOG 1 prints a line per second, RBRF is a heat test (low_power_io.h).
 // Commands over USB: RB? | RBCH steer throttle weapon | RBREV steer throttle left right | RBESC left right weapon | RBMAX drive weapon | RBPOLES drive weapon
 #pragma once
+#include "gen_rest.h"
 #include "robot.h"
 #include "low_power.h"
 #include "driver/rmt_tx.h"
@@ -19,6 +20,7 @@ static const uint8_t robot_pin[4]={4,5,6,7};
 static robot_cfg_t robot_cfg=ROBOT_DEFAULTS; static robot_t robot={.state=ROBOT_NO_LINK}; static esc_info_t robot_esc[4]; static uint32_t robot_esc_ms[4];
 static volatile int robot_chip; static int64_t robot_temp_at;                      // chip temperature, read by the receiver's core
 static lp_cfg_t lp_cfg=LP_DEFAULTS; static bool lp_logging;
+static met_result_t met_found; static int met_done; static const char *met_text="no";
 static unsigned robot_frames, robot_tx_errors, robot_t_ok, robot_t_bad; static const char *robot_fault="not started"; static TaskHandle_t robot_task; static int robot_late_max;
 static bool lp_rf_test(int seconds);        // low_power_io.h
 static portMUX_TYPE robot_mux=portMUX_INITIALIZER_UNLOCKED;
@@ -83,6 +85,7 @@ static void robot_start(void) {
     nvs_handle_t h; robot_cfg_t c; size_t n=sizeof c; lp_cfg_t p; size_t m=sizeof p;
     if (nvs_open("elrs",NVS_READONLY,&h)==ESP_OK) { if (nvs_get_blob(h,"robot",&c,&n)==ESP_OK && n==sizeof c && robot_cfg_ok(&c)) robot_cfg=c;
         if (nvs_get_blob(h,"power",&p,&m)==ESP_OK && m==sizeof p && lp_cfg_ok(&p)) lp_cfg=p;
+        m=sizeof met_found; if (nvs_get_blob(h,"radiooff",&met_found,&m)!=ESP_OK || m!=sizeof met_found) memset(&met_found,0,sizeof met_found);
         nvs_close(h); }
     if (!robot_task && xTaskCreatePinnedToCore(robot_run,"robot",3072,NULL,6,&robot_task,1)!=pdPASS) { robot_task=NULL; robot_fault="no memory"; }
 }
@@ -97,6 +100,10 @@ static bool lp_store(const lp_cfg_t *c) {
     const bool ok=nvs_set_blob(h,"power",c,sizeof *c)==ESP_OK && nvs_commit(h)==ESP_OK; nvs_close(h); if (ok) lp_cfg=*c;
     return ok;
 }
+static void met_store(void) {
+    nvs_handle_t h; if (nvs_open("elrs",NVS_READWRITE,&h)!=ESP_OK) return;
+    nvs_set_blob(h,"radiooff",&met_found,sizeof met_found); nvs_commit(h); nvs_close(h);
+}
 static bool robot_command(const char *l) {
     robot_cfg_t c=robot_cfg; int a,b,d,e; bool set=false;
     if (!strcmp(l,"RB?")) {
@@ -109,10 +116,11 @@ static bool robot_command(const char *l) {
         for (int k=0; k<4; k++) { const esc_info_t i=robot_esc[k]; if (i.ok && now-robot_esc_ms[k]<1000) n+=snprintf(s+n,sizeof s-(size_t)n," | %d: %d.%02dV %d.%02dA %dC %drpm",k+1,i.volt/100,i.volt%100,i.amp/100,i.amp%100,i.temp,robot_rpm(i.erpm,k&1 ? c.drive_poles : c.weapon_poles)); else n+=snprintf(s+n,sizeof s-(size_t)n," | %d: -",k+1); }
         ELRS_REPLY("%s\n",s); return true;
     }
-    if (!strcmp(l,"RBLOW?")) { ELRS_REPLY("RBL cfg armed=%d idle=%d search=%d clock=%d\n",lp_cfg.armed,lp_cfg.idle,lp_cfg.search,lp_cfg.clock); return true; }
+    if (!strcmp(l,"RBLOW?")) { ELRS_REPLY("RBL cfg armed=%d idle=%d search=%d clock=%d radio_off=%s done=%d\n",lp_cfg.armed,lp_cfg.idle,lp_cfg.search,lp_cfg.clock,met_text,met_done); return true; }
     e=0; if (sscanf(l,"RBLOW %d %d %d %d",&a,&b,&d,&e)>=3) {
         const lp_cfg_t p={(uint8_t)(a>0 && a<9 ? a : 0),(uint8_t)(b>0 && b<9 ? b : 0),(uint8_t)(d!=0),(uint8_t)(e>=0 && e<=3 ? e : 9)};
-        ELRS_REPLY(lp_store(&p) ? "RBOK saved\n" : "RBERR armed, or not: armed and idle 1, 2, 4, 8; search 0, 1; clock 0 to 3\n"); return true; }
+        const bool ok=lp_store(&p); if (ok && p.clock==3) { memset(&met_found,0,sizeof met_found); met_store(); }         // measure again
+        ELRS_REPLY(ok ? "RBOK saved\n" : "RBERR armed, or not: armed and idle 1, 2, 4, 8; search 0, 1; clock 0 to 3\n"); return true; }
     if (sscanf(l,"RBRF %d",&a)==1) { if (!lp_rf_test(a)) ELRS_REPLY("RBERR armed, linked, or not 1 to 1800 s\n"); return true; }
     if (sscanf(l,"RBLOG %d",&a)==1) { lp_logging=a!=0; ELRS_REPLY("RBOK log=%d\n",(int)lp_logging); return true; }
     if (sscanf(l,"RBCH %d %d %d",&a,&b,&d)==3) { c.steer=(uint8_t)a; c.throttle=(uint8_t)b; c.weapon=(uint8_t)d; set=true; }

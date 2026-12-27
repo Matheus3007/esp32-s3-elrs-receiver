@@ -19,11 +19,11 @@
   .scroll { overflow-x: auto; } .scroll table { min-width: 720px; }
   .compare td, .compare td:nth-child(n+2), .compare th:nth-child(n+2) { text-align: left; vertical-align: top; font: 400 15px/1.4 var(--font); white-space: normal; color: var(--text-2); }
   .compare th:nth-child(n+2) { font: 600 13px/1.2 var(--cond); } .compare td:first-child { color: var(--muted); } .compare td:last-child, .compare th:last-child { color: var(--text); background: var(--red-soft); padding-left: 12px; padding-right: 12px; }
-  .tricks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 28px; } .tricks > div { border-top: 2px solid var(--red); padding-top: 16px; } .tricks h3, .panel h3 { margin: 0 0 8px; font: 700 24px/1.05 var(--cond); }
+  .tricks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; margin-top: 28px; } .tricks > div { border-top: 2px solid var(--red); padding-top: 16px; } .tricks h3, .panel h3 { margin: 0 0 8px; font: 700 24px/1.05 var(--cond); }
   .panel { background: var(--panel); border: 1px solid var(--line); padding: clamp(16px, 2.4vw, 28px); margin-top: 16px; } .panel p { font-size: 15px; } .panel h3 + p { margin-bottom: 14px; }
   .controls { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 20px 36px; align-items: end; margin-top: 28px; }
   .controls fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } .controls legend { padding: 0; font: 600 13px/1.2 var(--cond); letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); margin-bottom: 8px; }
-  .seg { display: flex; } .seg label { margin: 0; position: relative; } .seg input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+  .seg { display: flex; flex-wrap: wrap; row-gap: 1px; } .seg label { margin: 0; position: relative; } .seg input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
   .seg span { display: block; padding: 13px 14px; border: 1px solid var(--line-2); margin-left: -1px; font: 600 15px/1.2 var(--font); letter-spacing: 0; text-transform: none; color: var(--text-2); background: var(--panel); white-space: nowrap; }
   .seg input:checked + span { background: var(--red); border-color: var(--red); color: #fff; } .seg input:focus-visible + span { outline: 2px solid var(--red-2); outline-offset: 3px; } .seg input:disabled + span { opacity: .4; }
   input[type=range] { width: 100%; accent-color: var(--red); height: 44px; margin: 0; display: block; }
@@ -78,12 +78,13 @@
 
   <section class="full" id="how">
     <p class="eyebrow"><i>02</i> How it works</p>
-    <h2>Three ways to do less</h2>
+    <h2>Four ways to do less</h2>
     <p class="lead">The radio sends the stick positions 250 times per second. In an arena, with the radio a few metres away, a robot does not need them all.</p>
     <div class="tricks">
       <div><h3>Record half a packet</h3><p>With a strong signal, the first half of each packet holds all the data. The second half is for repairs. This idea is villimikko's. We use it at weaker signals too.</p></div>
       <div><h3>Sleep through packets</h3><p>Receive 1 in 8 and switch the receiver off in between. Lose one, and it receives everything again for a while.</p></div>
       <div><h3>Wait slowly</h3><p>Between packets both processor cores only wait. They can wait at 40 MHz instead of 240 and use much less current.</p></div>
+      <div><h3>Switch the radio off</h3><p>The whole radio off between packets. Waking it costs current, so on some boards this is hotter. The board measures that itself, and keeps it only if it is cooler.</p></div>
     </div>
   </section>
 
@@ -121,30 +122,42 @@
   <section class="full" id="price">
     <p class="eyebrow"><i>04</i> The price</p>
     <h2>Cooler or quicker</h2>
-    <p class="lead">Down is cooler, left is quicker. Skipping more packets soon stops helping: the lines go flat. A slower clock moves the whole line down.</p>
+    <p class="lead">Down is cooler, left is quicker. Skipping more packets soon stops helping: the lines go flat. A slower clock moves the whole line down, and switching the radio off moves it further.</p>
     <div class="panel"><div id="curve"></div><p class="muted" style="margin:12px 0 0">Click a point to load it above. The bar on the chosen point holds 90 % of the simulated cases.</p></div>
     <details><summary>The numbers as a table</summary><div class="scroll"><table id="table"></table></div></details>
   </section>
 
+  <section class="full" id="off">
+    <p class="eyebrow"><i>05</i> Radio off</p>
+    <h2>When does switching off pay?</h2>
+    <p class="lead">Two things about the chip are unknown. Move them and see whether one pause saves more than waking up costs.</p>
+    <div class="controls" style="grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr))">
+      <div><label for="pll">Frequency generator draws <span id="pllText"></span></label><input id="pll" type="range" min="0" max="35" value="25"></div>
+      <div><label for="wake">Radio needs to wake <span id="wakeText"></span></label><input id="wake" type="range" min="0.2" max="8" step="0.1" value="2"></div>
+    </div>
+    <div class="panel"><h3 id="payTitle" aria-live="polite"></h3><p id="payText"></p><div id="pay"></div></div>
+    <p style="margin-top:20px">In the simulation, always switching off would be hotter in 8 % of the cases. So the board tests it first: 16 minutes on, then off, on, off and on for 8 minutes each. It keeps the mode only if the chip is more than 1 °C cooler both times. In 40,000 simulated tests it never kept it on a board where it was hotter.</p>
+  </section>
+
   <section class="step" id="limits">
     <div>
-      <p class="eyebrow"><i>05</i> No magic</p>
+      <p class="eyebrow"><i>06</i> No magic</p>
       <h2>What it cannot do</h2>
       <p class="lead">If you have room for a normal receiver, use one. It is cooler, hears further and is proven.</p>
     </div>
     <ul class="limits">
-      <li><strong>There is a floor.</strong> Even if it received nothing at all, the chip would still sit about <span id="floor"></span> °C above the room at 40 MHz. The motors need a signal every 2 ms, so the chip can never sleep fully.</li>
+      <li><strong>There is a floor.</strong> With the radio left on, the chip would sit about <span id="floor"></span> °C above the room at 40 MHz even if it received nothing at all. The motors need a signal every 2 ms, so the chip can never sleep fully.</li>
       <li><strong>It reacts later.</strong> At 1 in 8 the stick values are up to 36 ms old instead of 8. That is little next to human reaction time, but it is not zero.</li>
       <li><strong>It needs a good signal.</strong> When packets get lost it receives everything again, and runs hotter.</li>
       <li><strong>A closed robot is hotter.</strong> All numbers are for a bare board in open air. A warm motor controller next to it adds to that.</li>
-      <li><strong>Part of the radio never rests.</strong> Its frequency generator stays on between packets, unless you turn on a mode that nobody has tried on a board. How much heat that makes is the largest unknown here, and only a test on the board can tell.</li>
+      <li><strong>Switching the radio off cannot help every board.</strong> If its frequency generator draws little and the radio wakes slowly, waking costs more than the pause saves. No choice of pauses solves that. The best such a board can do is leave the radio on, and it finds that out by itself.</li>
       <li><strong>It uses undocumented parts of the chip.</strong> The maker does not support this, and it may damage the board.</li>
     </ul>
   </section>
 
   <section class="step" id="method">
     <div>
-      <p class="eyebrow"><i>06</i> Method</p>
+      <p class="eyebrow"><i>07</i> Method</p>
       <h2>How we got the numbers</h2>
     </div>
     <div>
@@ -160,7 +173,7 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id), NS = "http://www.w3.org/2000/svg", css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  const PARTS = ["Waiting", "Frequency generator", "Decoding and control", "Receiver", "Answers"], EVERY = [1, 2, 4, 8, 16], CLOCK = [240, 80, 40];
+  const PARTS = ["Waiting", "Frequency generator", "Decoding and control", "Receiver", "Answers"], EVERY = [1, 2, 4, 8, 16], CLOCK = [240, 80, 40, 3], clk = (c) => c === 3 ? "40 MHz, radio off" : c + " MHz";
   const state = { every: 8, clock: 240 }, mode = (e, c) => HEAT.modes.find((m) => m.every === e && m.clock === c), name = (e) => e === 0 ? "None" : e === 1 ? "All" : "1 in " + e;
   const el = (tag, attrs, parent, text) => { const x = document.createElementNS(NS, tag); for (const k in attrs) x.setAttribute(k, attrs[k]); if (text !== undefined) x.textContent = text; parent.append(x); return x; };
   const svg = (id, h, label) => { const box = $(id), w = Math.max(260, box.clientWidth); box.textContent = ""; const s = el("svg", { viewBox: `0 0 ${w} ${h}`, height: h, role: "group", "aria-label": label }, box); return [s, w]; };
@@ -187,29 +200,29 @@
   }
   function bar() {
     const m = mode(state.every, state.clock), base = mode(1, 240), max = base.mA, [g, w] = svg("bar", 116, "Average current by use, compared with receiving every packet at 240 MHz");
-    [[base, "Every packet, 240 MHz", 0], [m, `${name(m.every)}, ${m.clock} MHz`, 58]].forEach(([r, label, y]) => {
+    [[base, "Every packet, 240 MHz", 0], [m, `${name(m.every)}, ${clk(m.clock)}`, 58]].forEach(([r, label, y]) => {
       let x = 0; const k = (w - 4) / max; el("text", { x: 0, y: y + 12, class: "strong" }, g, `${label}: ${Math.round(r.mA)} mA`);
       r.parts.forEach((v, i) => { const width = Math.max(0, v * k - 2); if (width > .5) { const b = el("rect", { x, y: y + 20, width, height: 24, rx: 2, fill: css("--c" + i) }, g); hover(b, PARTS[i], `${v.toFixed(1)} mA, ${Math.round(100 * v / r.mA)} % of the total`); } x += v * k; });
     });
     const saved = Math.round(100 * (1 - m.mA / base.mA)); $("barText").textContent = m === base ? "This is the hottest setting while connected. Pick another one to compare." : `Your setting uses ${saved} % less current than receiving everything.`;
   }
   function curve() {
-    const H = 380, [g, w] = svg("curve", H, "Temperature above the room against the age of the stick values"), L = 38, R = w - 74, T = 26, B = H - 48, X = (v) => L + v / 72 * (R - L), Y = (v) => B - (v - 20) / 60 * (B - T);
-    for (let v = 20; v <= 80; v += 10) { el("line", { x1: L, x2: R, y1: Y(v), y2: Y(v), stroke: "rgba(255,255,255,.08)" }, g); el("text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end" }, g, v); }
+    const H = 380, [g, w] = svg("curve", H, "Temperature above the room against the age of the stick values"), L = 38, R = w - 74, T = 26, B = H - 48, X = (v) => L + v / 72 * (R - L), Y = (v) => B - (v - 10) / 70 * (B - T);
+    for (let v = 10; v <= 80; v += 10) { el("line", { x1: L, x2: R, y1: Y(v), y2: Y(v), stroke: "rgba(255,255,255,.08)" }, g); el("text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end" }, g, v); }
     for (let v = 0; v <= 70; v += 10) el("text", { x: X(v), y: B + 20, "text-anchor": "middle" }, g, v);
     el("text", { x: 0, y: 12 }, g, "°C above the room"); el("text", { x: R, y: B + 40, "text-anchor": "end" }, g, "Oldest stick values, ms");
-    const f = HEAT.floor; el("line", { x1: L, x2: R, y1: Y(f.mid), y2: Y(f.mid), stroke: css("--text-2"), "stroke-dasharray": "3 5" }, g); el("text", { x: L + 6, y: Y(f.mid) + 16 }, g, `Floor: receives nothing, 40 MHz (${Math.round(f.mid)} °C)`);
+    const f = HEAT.floor; el("line", { x1: L, x2: R, y1: Y(f.mid), y2: Y(f.mid), stroke: css("--text-2"), "stroke-dasharray": "3 5" }, g); el("text", { x: L + 6, y: B - 8 }, g, `Dashed: receives nothing, radio on (${Math.round(f.mid)} °C)`);
     for (const c of CLOCK) {
       const on = c === state.clock, pts = EVERY.map((e) => mode(e, c)), color = on ? css("--red-2") : "#737c88";
       el("path", { d: pts.map((p, i) => (i ? "L" : "M") + X(p.max) + " " + Y(p.mid)).join(""), fill: "none", stroke: color, "stroke-width": 2 }, g);
-      el("text", { x: X(pts[4].max) + 14, y: Y(pts[4].mid) + 4, class: on ? "strong" : "" }, g, c + " MHz");
+      el("text", { x: X(pts[4].max) + 14, y: Y(pts[4].mid) + 4, class: on ? "strong" : "" }, g, c === 3 ? "Radio off" : c + " MHz");
       for (const p of pts) {
         const sel = on && p.every === state.every, x = X(p.max), y = Y(p.mid);
         if (sel) { el("line", { x1: x, x2: x, y1: Y(p.lo), y2: Y(p.hi), stroke: css("--text"), "stroke-width": 2 }, g); for (const v of [p.lo, p.hi]) el("line", { x1: x - 5, x2: x + 5, y1: Y(v), y2: Y(v), stroke: css("--text"), "stroke-width": 2 }, g); }
         el("circle", { cx: x, cy: y, r: sel ? 8 : 5, fill: sel ? css("--text") : color, stroke: css("--panel"), "stroke-width": 2 }, g);
         if (on) el("text", { x: p.every === 16 ? x : x + 11, y: p.every === 16 ? y - 15 : y - 9, "text-anchor": p.every === 16 ? "middle" : "start", class: sel ? "strong" : "" }, g, name(p.every));
-        const hit = el("circle", { cx: x, cy: y, r: 15, fill: "transparent", class: "hit", tabindex: 0, role: "button", "aria-label": `${name(p.every)}, ${c} MHz: ${Math.round(p.mid)} degrees above the room, ${p.max} ms` }, g);
-        hover(hit, `${name(p.every)}, ${c} MHz`, `${Math.round(p.mid)} °C above the room (${Math.round(p.lo)} to ${Math.round(p.hi)}), at most ${p.max} ms old`);
+        const hit = el("circle", { cx: x, cy: y, r: 15, fill: "transparent", class: "hit", tabindex: 0, role: "button", "aria-label": `${name(p.every)}, ${clk(c)}: ${Math.round(p.mid)} degrees above the room, ${p.max} ms` }, g);
+        hover(hit, `${name(p.every)}, ${clk(c)}`, `${Math.round(p.mid)} °C above the room (${Math.round(p.lo)} to ${Math.round(p.hi)}), at most ${p.max} ms old`);
         const pick = () => { hide(); state.every = p.every; state.clock = c; sync(); draw(); }; hit.addEventListener("click", pick); hit.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
       }
     }
@@ -217,17 +230,25 @@
   function draw() {
     const m = mode(state.every, state.clock), room = Number($("room").value);
     $("roomText").textContent = room + " °C"; $("rTemp").textContent = `≈ ${Math.round(room + m.mid)} °C`; $("rTempText").textContent = `inside the chip, open air (${Math.round(room + m.lo)} to ${Math.round(room + m.hi)})`;
-    $("rAge").textContent = m.max + " ms"; $("rAim").textContent = "+" + HEAT.steer[state.every].toFixed(1) + " %"; $("rRec").textContent = Math.round(m.rec); strip(); bar(); curve();
+    $("rAge").textContent = m.max + " ms"; $("rAim").textContent = "+" + HEAT.steer[state.every].toFixed(1) + " %"; $("rRec").textContent = Math.round(m.rec); strip(); bar(); curve(); pay();
+  }
+  // One pause at 1 in 8: about 32 ms between two packets, less decoding. Waking: receiver on, one core busy at 240 MHz instead of waiting at 40, about 110 mA.
+  function pay() {
+    const pll = Number($("pll").value), wake = Number($("wake").value), off = 32 - wake * 1.125 - .2, save = pll * off / 1000, cost = 110 * wake / 1000, good = save > cost;
+    $("pllText").textContent = pll + " mA"; $("wakeText").textContent = wake.toFixed(1) + " ms"; $("payTitle").textContent = good ? "Pays: the board keeps it" : "Does not pay: the board leaves the radio on";
+    $("payText").textContent = good ? "Close to the limit it also leaves the radio on, because its sensor only shows whole degrees." : "Switched off, this board would be hotter.";
+    const [g, w] = svg("pay", 112, "Charge saved in one pause, compared with the charge for waking up");
+    [["Saved by the pause", save, "--c2", 0], ["Spent on waking up", cost, "--c1", 58]].forEach(([label, v, color, y]) => { el("text", { x: 0, y: y + 12, class: "strong" }, g, `${label}: ${v.toFixed(2)} mA·s`); const b = el("rect", { x: 0, y: y + 20, width: Math.max(1, v / 1.12 * w), height: 24, rx: 2, fill: css(color) }, g); hover(b, label, `${v.toFixed(2)} mA·s for each pause`); });
   }
   const sync = () => { for (const k of ["every", "clock"]) for (const i of $(k).querySelectorAll("input")) i.checked = Number(i.value) === state[k]; };
   const seg = (id, values, text) => { for (const v of values) { const l = document.createElement("label"), i = document.createElement("input"), s = document.createElement("span"); i.type = "radio"; i.name = id; i.value = v; s.textContent = text(v); l.append(i, s); $(id).append(l); i.addEventListener("change", () => { state[id] = v; draw(); }); } };
-  seg("every", EVERY, name); seg("clock", CLOCK, (c) => c + " MHz");
+  seg("every", EVERY, name); seg("clock", CLOCK, clk);
   PARTS.forEach((p, i) => { const li = document.createElement("li"), k = document.createElement("i"); k.style.background = `var(--c${i})`; li.append(k, p); $("barKey").append(li); });
   $("floor").textContent = Math.round(HEAT.floor.mid);
   const row = (cells, tag, parent) => { const tr = document.createElement("tr"); for (const c of cells) { const td = document.createElement(tag); td.textContent = c; tr.append(td); } parent.append(tr); };
   const head = document.createElement("thead"), body = document.createElement("tbody"); row(["Packets", "Clock", "Oldest sticks", "Current", "°C above room"], "th", head);
-  for (const m of HEAT.modes) row([name(m.every), m.clock + " MHz", m.max + " ms", Math.round(m.mA) + " mA", `${Math.round(m.mid)} (${Math.round(m.lo)}–${Math.round(m.hi)})`], "td", body); $("table").append(head, body);
-  $("room").addEventListener("input", draw); addEventListener("scroll", hide, { passive: true });
+  for (const m of HEAT.modes) row([name(m.every), clk(m.clock), m.max + " ms", Math.round(m.mA) + " mA", `${Math.round(m.mid)} (${Math.round(m.lo)}–${Math.round(m.hi)})`], "td", body); $("table").append(head, body);
+  $("room").addEventListener("input", draw); for (const k of ["pll", "wake"]) $(k).addEventListener("input", pay); addEventListener("scroll", hide, { passive: true });
   let width = 0; new ResizeObserver(() => { if (innerWidth !== width) { width = innerWidth; draw(); } }).observe(document.body);
   sync(); draw();
 })();
