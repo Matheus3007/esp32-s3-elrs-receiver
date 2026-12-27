@@ -51,12 +51,14 @@ static double idle(const draw_t *d, int mhz) {
     return (lo + (hi - lo) * d->clocks) * (mhz == 240 ? 1 : d->volt);
 }
 typedef struct { const char *name; int every, denom, us, mhz, rec_us; bool txlow, pll_off; link_t l; } mode_t_;
+static double part[5];                          // of the last call: waiting, frequency generator, cores, receiver, replies
 static double current(const draw_t *d, const mode_t_ *m) {
     const double dec = m->us < 4000 ? .6 : 1, on = m->l.rec * (m->rec_us + 278) * 1e-6;        // awake 278 us before each recording
     const double awake = on + m->l.rec * (d->stage1 + d->decode) * dec * 1e-6 + m->l.reply * 5400e-6, slow = awake > 1 ? 0 : 1 - awake;      // a reply: 2.2 ms to prepare, 3.2 ms on the air
     const double busy = m->l.rec * (d->stage1 + d->decode + 60) * dec * 1e-6 + m->l.reply * 5400e-6;
-    return d->board + idle(d, 240) * (1 - slow) + idle(d, m->mhz) * slow + d->act * (busy + 500 * d->robot * 1e-6)
-         + RX * on + (m->pll_off ? 0 : d->pll) * (1 - on) + m->l.reply * 3200e-6 * ((m->txlow ? d->txlow : TX) - 33);
+    part[0] = d->board + idle(d, 240) * (1 - slow) + idle(d, m->mhz) * slow; part[1] = (m->pll_off ? 0 : d->pll) * (1 - on); part[2] = d->act * (busy + 500 * d->robot * 1e-6);
+    part[3] = RX * on; part[4] = m->l.reply * 3200e-6 * ((m->txlow ? d->txlow : TX) - 33);
+    return part[0] + part[1] + part[2] + part[3] + part[4];
 }
 static double search_current(const draw_t *d, double share) {           // share: how much of the time it searches; the rest it rests
     return d->board + idle(d, 240) + share * (RX * d->duty + d->pll * (1 - d->duty) + d->act * d->spin) + (1 - share) * d->pll;
@@ -84,7 +86,36 @@ static double steer(int every, int us) {
     return sqrt(e2 / c);
 }
 
-int main(void) {
+// Everything the page web/research.html shows: ./a.out page > ../web/heat-data.js
+static void page(void) {
+    static const int every[] = {1, 2, 4, 8, 16, 0}, clock[] = {240, 80, 40}; static double deg[18][SAMPLES]; double sum[18] = {0}, parts[18][5] = {{0}}; mode_t_ m[18];
+    for (int i = 0; i < 18; i++) { m[i] = (mode_t_){"", every[i % 6], 128, 4000, clock[i / 6], 1024}; if (every[i % 6]) m[i].l = link_run(every[i % 6], 128, 4000, 0); }
+    for (int s = 0; s < SAMPLES; s++) {
+        draw_t d; do d = draw(); while (!plausible(&d));
+        const double k = (91 + d.more - d.room) / search_current(&d, 1);
+        for (int i = 0; i < 18; i++) { const double c = current(&d, &m[i]); sum[i] += c; for (int p = 0; p < 5; p++) parts[i][p] += part[p]; deg[i][s] = k * c; }
+    }
+    printf("// Made by tests/heat_sim.c. Simulated, not measured. parts, mA: waiting, frequency generator, cores, receiver, replies. lo, mid, hi: degrees above the room.\nconst HEAT = {\n  modes: [\n"); double f[3] = {0};
+    for (int i = 0; i < 18; i++) {
+        const double lo = q(deg[i], .05), mid = q(deg[i], .5), hi = q(deg[i], .95); if (!every[i % 6]) { f[0] = lo; f[1] = mid; f[2] = hi; continue; }
+        printf("    { every: %d, clock: %d, rec: %.1f, avg: %.1f, max: %.0f, mA: %.1f, lo: %.1f, mid: %.1f, hi: %.1f, parts: [", every[i % 6], clock[i / 6], m[i].l.rec, m[i].l.avg, m[i].l.max, sum[i] / SAMPLES, lo, mid, hi);
+        for (int p = 0; p < 5; p++) printf("%s%.2f", p ? ", " : "", parts[i][p] / SAMPLES); printf("] },\n");
+    }
+    printf("  ],\n  floor: { lo: %.1f, mid: %.1f, hi: %.1f },\n  strips: {      // one letter per packet: received, slept through, telemetry reply\n", f[0], f[1], f[2]);
+    for (int e = 0; e < 5; e++) {
+        lp_t s = {.fresh = true, .penalty = LP_MIN}; const lp_in_t p = {.every = every[e], .denom = 128, .reply = 1, .hop = 2, .hop0 = -7}; int32_t plan = -1, sent = -1, from = 0; printf("    %d: \"", every[e]);
+        for (int32_t n = 0; n < 1100 && (!from || n < from + 64); n++) {         // from a received packet on
+            if (sent >= 0) { lp_result(&s, sent, 128, true, false); sent = -1; }
+            if (plan < n) plan = lp_plan(&s, &p, n);
+            const bool reply = lp_listens(n, 128), got = plan == n && !reply; if (got) sent = n; if (got && n >= 1000 && !from) from = n; if (from) putchar(reply ? 'T' : got ? 'R' : '-');
+        }
+        printf("\",\n");
+    }
+    const double base = steer(1, 4000); printf("  },\n  steer: { "); for (int e = 0; e < 5; e++) printf("%d: %.1f%s", every[e], 100 * (steer(every[e], 4000) / base - 1), e < 4 ? ", " : " },      // more aiming error, %\n};\n");
+}
+
+int main(int argc, char **argv) {
+    if (argc > 1 && !strcmp(argv[1], "page")) { page(); return 0; }
     static mode_t_ m[] = {
         {"every packet, 240 MHz", 1, 64, 4000, 240, 1024}, {"1 in 2", 2, 64, 4000, 240, 1024}, {"1 in 4", 4, 64, 4000, 240, 1024}, {"1 in 8", 8, 64, 4000, 240, 1024}, {"1 in 16", 16, 64, 4000, 240, 1024},
         {"1 in 8, whole packets", 8, 64, 4000, 240, 2048}, {"1 in 8, telemetry 1:128", 8, 128, 4000, 240, 1024}, {"the same at 80 MHz", 8, 128, 4000, 80, 1024}, {"the same at 40 MHz", 8, 128, 4000, 40, 1024},
