@@ -4,6 +4,7 @@
  * Captures 16380 samples at 16 MS/s, screens the ELRS channels inside the window, decodes
  * candidate channels on the ESP32 itself and reports timing and decoded packets. */
 #include "elrs_lora.h"
+#include "ota.h"
 #include "esp_heap_caps.h"
 #include <math.h>
 
@@ -241,7 +242,7 @@ static uint32_t fhss_rng;
 static uint16_t fhss_rand(void) { fhss_rng = (214013u * fhss_rng + 2531011u) % 2147483648u; return fhss_rng >> 16; }
 static void fhss_build(uint32_t seed) {
     fhss_rng = seed;
-    for (int i = 0; i < 240; i++) fhss_seq[i] = (i % 80 == 0) ? 40 : (i % 80 == 40) ? 0 : i % 80;
+    for (int i = 0; i < 240; i++) fhss_seq[i] = (i % 80 == 0) ? ota_sync_channel() : (i % 80 == ota_sync_channel()) ? 0 : i % 80;
     for (int i = 0; i < 240; i++) {
         if (i % 80 == 0) continue;
         int off = (i / 80) * 80, r = fhss_rand() % 79 + 1;
@@ -263,8 +264,8 @@ static bool elrs_fhss_command(const char *line) {
     unsigned count, uid;
     if (strncmp(line, "ELRSF ", 6) || sscanf(line, "ELRSF %u %x", &count, &uid) != 2) return false;
     uint8_t u2 = uid >> 24, u3 = uid >> 16, u4 = uid >> 8, u5 = uid;
-    fhss_build(((uint32_t)u2 << 24) | ((uint32_t)u3 << 16) | ((uint32_t)u4 << 8) | (uint8_t)(u5 ^ 4));
-    const unsigned crc_hi = ((((unsigned)u4 << 8) | u5) ^ 0x0400u) >> 8 & 0x3F;
+    fhss_build(ota_seed(u2, u3, u4, u5)); ota_u3 = u3;
+    const unsigned crc_hi = ota_base16(u4, u5) >> 8 & 0x3F;
     elrs_lora_now_us = elrs_now;
     elrs_lora_cfg_t cfg = {5, 6, 8, false, 0, 0, false};
     const float SPS = 1.625f, P = 2000.0f;
@@ -538,7 +539,7 @@ static void dual_worker(void *arg) {
         const int8_t *iq = j.raw ? j.raw : dual_buf[j.buf];
         elrs_lora_decode_t d[1];
         bool got = false, sfd_only_hit = false; float obs_off = 0;
-        uint16_t expect = (uint16_t)((dual.base ^ (unsigned)(j.n_slot & 0xFF)) & 0x3FFF);
+        const bool hybrid = j.held ? hold.rx.hybrid : combo.rx.hybrid; uint16_t expect = (uint16_t)(ota_init(dual.base, 0, j.n_slot, hybrid, rp->hop) & 0x3FFF);
         if (j.slow) {
             const slow_fmt_t fmt = {rp->sf, rp->cr, rp->nb}; slow_out_t o; stream_score = 0;
             memset(d, 0, sizeof d);
@@ -575,6 +576,7 @@ static void dual_worker(void *arg) {
                     // the checksum's start value: the link's key, with the slot number mixed in except in SYNC packets
                     const unsigned type = o.p[0] & 3, x = rp->nb == 13 ? slow_crc16_init(o.p) ^ dual.base16 : (unsigned)elrs_ota4_solve_init(o.p) ^ dual.base;
                     int nonce = type != 2 && x < 256 ? (int)x : -1;
+                    if (ota_ver < 4) nonce = j.locked && type != 2 && ota_fits(o.p[0], (int)(x ^ dual.base), expect, dual.base, true) ? (int)(j.n_slot & 255) : -1;
                     if (bind_run) { if (type == 1 && !x) bind_packet(o.p); nonce = -1; }        // never a lock in bind mode
                     if (j.locked || j.cand >= 0) { if (nonce != (j.n_slot & 255)) nonce = -1; }
                     if (rp->nb == 13) got = stream_full(o.p, dual.base16, dual.base, nonce, d[0].payload), memcpy(full_packet, o.p, 13);
@@ -622,7 +624,7 @@ static void dual_worker(void *arg) {
             if (nd == 1 && d[0].have_payload && d[0].parity_total > 0) {
                 dual.par_bits += d[0].parity_total; dual.par_bits_ok += d[0].parity_ok;
                 int ini = elrs_ota4_solve_init(d[0].payload);
-                bool crc = ini == (int)expect || ((d[0].payload[0] & 3) == 2 && ini >= 0 && (unsigned)(ini >> 8) == dual.crc_hi);
+                bool crc = ota_fits(d[0].payload[0], ini, expect, dual.base, false);
                 got = crc && d[0].parity_ok == d[0].parity_total;
                 if (got) dual.par_full++;
             }
@@ -668,7 +670,7 @@ static void dual_worker(void *arg) {
                                 if (m && lost) fine_words(&fo, rp->sf, 8, shift);
                                 else if (m) { if (m == 1) memcpy(first, fo.p, 8); else memcpy(fo.p, first, 8); uint8_t t[8]; fine_try(&fo, 16, m, t); memcpy(fo.p, t, 8); }
                                 const int ini = elrs_ota4_solve_init(fo.p);
-                                fine = ini == (int)expect || ((fo.p[0] & 3) == 2 && ini >= 0 && (clean_sync14 ? ini == (int)dual.base : (unsigned)(ini >> 8) == dual.crc_hi));
+                                fine = ota_fits(fo.p[0], ini, expect, dual.base, clean_sync14);
                                 // Fits by chance, but is it a signal at all?
                                 if (fine && !(all ? rp->sf > 6 || fine_real(&fm, rp->sf, rp->cr, &fo) : fo.clear > FINE_CLEAR_Q)) { fine = false; fine_noise++; }
                                 if (fine) { fine_look[look]++; if (!lost && look < 2) { clean_plain_time = tb; fine_plain = true; }
@@ -715,7 +717,7 @@ static void dual_worker(void *arg) {
                     if (nd == 1 && d[0].have_payload) {
                         int ini = elrs_ota4_solve_init(d[0].payload);
                         /* data packets: full 14-bit check with the predicted nonce; SYNC packets use a seed without it */
-                        got = ini == (int)expect || ((d[0].payload[0] & 3) == 2 && ini >= 0 && (j.locked && clean_sync14 ? ini == (int)dual.base : (unsigned)(ini >> 8) == dual.crc_hi));
+                        got = ota_fits(d[0].payload[0], ini, expect, dual.base, j.locked && clean_sync14);
                         if (!got) { clean_shadow(ini, expect, 0); clean_shadow_sync(d[0].payload[0], ini, dual.crc_hi); }
                     } else got = false;
                     if (got) clean_plain_time = tb;
@@ -805,7 +807,11 @@ static void dual_worker(void *arg) {
         if (j.locked) clean_time(7, (int)(esp_timer_get_time()-tb));
         if (got) dual.dbg_got++;
         int init = got ? elrs_ota4_solve_init(d[0].payload) : -1;
-        if (got && (init < 0 || (unsigned)(init >> 8) != dual.crc_hi)) got = false;
+        static bool ota_wait; bool ours = false;       // 3.x: packets of our transmitter arrive, the SYNC packet has not come yet
+        if (got && ota_ver < 4) {
+            if (j.locked) got = ota_fits(d[0].payload[0], init, expect, dual.base, true);
+            else { ours = ota_ours(d[0].payload[0], init, dual.base); got = (d[0].payload[0] & 3) == 2 && init == (int)dual.base; }
+        } else if (got && (init < 0 || (unsigned)(init >> 8) != dual.crc_hi)) got = false;
         if (got) dual.dbg_crc++;
         bool good = false;
         if (j.held) {
@@ -821,19 +827,23 @@ static void dual_worker(void *arg) {
                 else { if (lost_level * 4 < lost_usual) lost.quiet++; else if (j.whole) lost.whole++; else lost.half++;
                     lost_mark(j.n_slot, combo_channel(j.n_slot, dual.n_ref, dual.idx_ref)); }
             }
-            if (dual.r250 && !sfd_only_hit && dual.phase) {
+            if (ours && dual.phase && !dual.locked) {         // only a SYNC packet gives the slot number, up to 1.3 s from now: follow the packets' timing until then
+                const int64_t at = j.t0 + (int64_t)(d[0].t_sfd / SPS);
+                portENTER_CRITICAL(&dual.mux); dual.n_ref += elrs_slots(at - dual.t_ref, (int64_t)P); dual.t_ref = at; dual.fail_run = 0; portEXIT_CRITICAL(&dual.mux);
+                ota_wait = true;
+            } else if (dual.r250 && !sfd_only_hit && dual.phase) {
                 /* lost: re-acquire after a run of failures (unlocked) or 1 s of failures (locked) */
-                if (++dual.fail_run > (dual.locked ? 250u : (rp->slow == 1 && !dual.nonce_stage ? 82u << rp->hop : rp->slow ? 13u << rp->hop : (unsigned)clean_acq_fails))) {
+                if (++dual.fail_run > (dual.locked ? 250u : (rp->slow == 1 && !dual.nonce_stage ? 82u << rp->hop : rp->slow ? 13u << rp->hop : ota_wait ? 2000000u / rp->us : (unsigned)clean_acq_fails))) { ota_wait = false;
                     portENTER_CRITICAL(&dual.mux); hold_keep();
                     combo.rx = (history_t){0}; dual.phase = false; dual.locked = false; dual.nonce_stage = 0; dual.fail_run = 0; dual.dbg_reset++;
                     portEXIT_CRITICAL(&dual.mux);
                 }
             }
         } else {
-            const unsigned fails = dual.fail_run; dual.fail_run = 0;
+            const unsigned fails = dual.fail_run; dual.fail_run = 0; ota_wait = false;
             int64_t t_sfd = j.t0 + (int64_t)(d[0].t_sfd / SPS);
             int type = d[0].payload[0] & 3;
-            uint8_t n_dec = (type == 2) ? d[0].payload[2] : (uint8_t)((init & 0xFF) ^ dual.u5);
+            uint8_t n_dec = (type == 2) ? d[0].payload[2] : ota_ver < 4 ? (uint8_t)j.n_slot : (uint8_t)((init & 0xFF) ^ dual.u5);
             portENTER_CRITICAL(&dual.mux);
             if (!dual.phase) {
                 dual.phase = true; dual.t_ref = t_sfd; dual.n_ref = n_dec;
@@ -860,7 +870,9 @@ static void dual_worker(void *arg) {
                 dlt = (int32_t)((uint8_t)(n_dec - (uint8_t)est)); if (dlt > 128) dlt -= 256;
             } else if (dual.r250 && !j.locked && dlt != 0) ok = false;
             int32_t n_abs = est + dlt;
-            if (j.locked && n_abs != j.n_slot) { dual.nonce_err++; ok = false; }
+            if (j.locked && n_abs != j.n_slot) { dual.nonce_err++; ok = false;
+                // 3.x: the other packets would not show that we count the slots wrong. This one names the slot, so start again from the next.
+                if (ota_ver < 4 && type == 2 && d[0].payload[4] == ota_u3 && d[0].payload[5] == (uint8_t)combo.u4) { combo.rx = (history_t){0}; dual.phase = dual.locked = false; dual.nonce_stage = 0; dual.dbg_reset++; } }
             if (ok && !dual.locked) {
                 dual.acq_pkts++;
                 if (type == 2) {
@@ -1018,13 +1030,13 @@ static bool elrs_dual_command(const char *line) {
 }
 static void elrs_dual_run(unsigned count, unsigned uid, unsigned rate, bool autorun) {
     uint8_t u2 = uid >> 24, u3 = uid >> 16, u4 = uid >> 8, u5 = uid;
-    fhss_build(((uint32_t)u2 << 24) | ((uint32_t)u3 << 16) | ((uint32_t)u4 << 8) | (uint8_t)(u5 ^ 4));
+    fhss_build(ota_seed(u2, u3, u4, u5)); ota_u3 = u3;
     memset((void *)&dual, 0, sizeof dual);
     portMUX_INITIALIZE(&dual.mux);
     elrs_mirror = !bind_run && !(u5 & 1); if (combo.active) prep_chirps();
-    dual.u5 = u5; dual.crc_hi = ((((unsigned)u4 << 8) | u5) ^ 0x0400u) >> 8 & 0x3F;
-    dual.base = ((((unsigned)u4 << 8) | u5) ^ 0x0400u) & 0x3FFF;
-    dual.base16 = (((unsigned)u4 << 8) | u5) ^ 0x0400u;
+    dual.u5 = u5; dual.crc_hi = ota_base16(u4, u5) >> 8 & 0x3F;
+    dual.base = ota_base16(u4, u5) & 0x3FFF;
+    dual.base16 = ota_base16(u4, u5);
     dual.sync = (uint32_t)uid ^ 4u; flrc_init(dual.sync);
     dual.r250 = rate == 250;
 #ifdef ELRS_TUNE_FAST
@@ -1150,6 +1162,7 @@ static void elrs_dual_run(unsigned count, unsigned uid, unsigned rate, bool auto
         int b = 0;
         int64_t tw0 = esp_timer_get_time(); bool before_reply = false, held = false, half = false;
         if (claimed) { claimed = false; hold.busy = false; }        // that recording did not happen
+        if (combo.active && tw0 >= robot_temp_at) { robot_temp_at = tw0 + 2000000; robot_chip = chip_temp(); }        // here: the sensor shares a bus with the radio, which this core tunes
         if (combo.active && ELRS_SERIAL_PENDING()) { lost_why = LOST_SERIAL; clean_poll(); }
         if (bind_run) bind_poll();
         if (combo.active && (tw0 >= combo.deadline || clean_quit)) break;
@@ -1173,8 +1186,8 @@ static void elrs_dual_run(unsigned count, unsigned uid, unsigned rate, bool auto
                 static const elrs_rate_t *scan;
                 if (!jump && !rate_force && rate_last && rp != rate_last) { scan = rp; rp = rate_last; }
                 else { if (!jump && !rate_force && scan) rp = scan;
-                    do rp = rp == elrs_rates + sizeof elrs_rates / sizeof *elrs_rates - 1 ? elrs_rates : rp + 1; while ((jump && rp->code != jump) || (rate_force && rp->code != rate_force));
-                    if (!jump && !rate_force && rp == rate_last) rp = rp == elrs_rates + sizeof elrs_rates / sizeof *elrs_rates - 1 ? elrs_rates : rp + 1; }
+                    do rp = rate_after(rp); while ((jump && rp->code != jump) || (rate_force && rp->code != rate_force));
+                    if (!jump && !rate_force && rp == rate_last) rp = rate_after(rp); }
                 portENTER_CRITICAL(&dual.mux);
                 combo.rx = (history_t){0}; dual.phase = dual.locked = false; dual.nonce_stage = 0; dual.fail_run = 0;
                 combo.inhibited = false;        // the last SYNC of the old rate already names the new one, and blocks replies
@@ -1248,7 +1261,7 @@ static void elrs_dual_run(unsigned count, unsigned uid, unsigned rate, bool auto
         if (rp->slow) {
             // Slow and full-resolution LoRa rates and FLRC: whole packets. Without a lock: stay on the SYNC channel until a valid packet gives
             // the slot number, then try the three possible places in the hop list.
-            int64_t now = esp_timer_get_time(), t_start = now; clean_t_plan = now; int32_t n = 0; int ch = 40;
+            int64_t now = esp_timer_get_time(), t_start = now; clean_t_plan = now; int32_t n = 0; int ch = ota_sync_channel();
             const int N = 2 << rp->sf; int want = rp->slow == 2 ? rp->us * 13 / 8 + 650 : rp->sf < 7 ? 5200 : rp->sf == 7 ? 9472 : 14000; j.early = 0; j.cand = -1;
             const bool two = rp->pipe;           // too fast for one after the other: record the next one while core 1 decodes
             int tk[2], held = two && locked ? 1 : nbuf; for (int q = 0; q < held; q++) xQueueReceive(dual_free, &tk[q], portMAX_DELAY);

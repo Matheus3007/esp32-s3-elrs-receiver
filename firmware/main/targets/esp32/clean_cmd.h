@@ -12,7 +12,17 @@ static void rate_store(void) {
 static void model_load(void) {
     nvs_handle_t h; uint8_t r = 0;
     if (nvs_open("elrs", NVS_READONLY, &h) == ESP_OK) { nvs_get_u8(h, "model", &elrs_model); nvs_get_u8(h, "rate", &r); nvs_close(h); }
-    for (unsigned i = 0; i < sizeof elrs_rates / sizeof *elrs_rates; i++) if (elrs_rates[i].code == r) rp = rate_last = &elrs_rates[i];
+    for (unsigned i = 0; i < sizeof elrs_rates / sizeof *elrs_rates; i++) if (elrs_rates[i].code == r && rate_ok(&elrs_rates[i])) rp = rate_last = &elrs_rates[i];
+}
+// TXVER 3 | TXVER 4 | TXVER?: the transmitter's ExpressLRS version. Stored; a restart applies it.
+static void ota_load(void) { nvs_handle_t h; if (nvs_open("elrs", NVS_READONLY, &h) == ESP_OK) { nvs_get_u8(h, "otaver", &ota_ver); nvs_close(h); } if (ota_ver != 4) ota_ver = 3; }
+static bool ota_command(const char *l) {
+    int v; nvs_handle_t h;
+    if (!strcmp(l, "TXVER?")) { ELRS_REPLY("TXS elrs=%d.x\n", ota_ver); return true; }
+    if (sscanf(l, "TXVER %d", &v) != 1) return false;
+    if (v != 3 && v != 4) { ELRS_REPLY("TXERR version\n"); return true; }
+    bool ok = nvs_open("elrs", NVS_READWRITE, &h) == ESP_OK; if (ok) { ok = nvs_set_u8(h, "otaver", (uint8_t)v) == ESP_OK && nvs_commit(h) == ESP_OK; nvs_close(h); }
+    ELRS_REPLY(ok ? "TXOK saved, restart to use it\n" : "TXERR nvs\n"); return true;
 }
 static bool model_store(uint8_t m) {
     nvs_handle_t h; if (nvs_open("elrs", NVS_READWRITE, &h) != ESP_OK) return false;
@@ -21,6 +31,7 @@ static bool model_store(uint8_t m) {
 static float clock_diff;
 #include "outputs.h"
 #include "serial_port.h"
+#include "robot_io.h"
 #include "hal/temperature_sensor_ll.h"
 extern int16_t phy_get_tsens_value(void);
 static int chip_temp(void) {                 // inside the chip, in C, with the factory correction
@@ -35,6 +46,8 @@ static __attribute__((noinline)) void clean_poll(void) {
     if (r!=1) return;
     usb_used=true;
     if ((!strncmp(l,"BIND",4) || !strcmp(l,"SETUP")) && elrs_setup_command(l)) return;   /* BIND <phrase> | BIND? | BIND - while the link runs */
+    if (!strncmp(l,"TXVER",5) && ota_command(l)) return;
+    if (!strncmp(l,"RB",2) && robot_command(l)) return;
     if (!strncmp(l,"TXOUT",5) && out_command(l)) return;
     if (!strncmp(l,"TXSER",5) && ser_command(l)) return;
     clean_tune_t t=tune;
@@ -57,7 +70,7 @@ static __attribute__((noinline)) void clean_poll(void) {
     if (sscanf(l,"TXAUTO %d",&part)==1) { tx_auto=part!=0; ELRS_REPLY(cfg_u8("txauto",tx_auto) ? "TXOK saved\n" : "TXERR nvs\n"); return; }       // replies from power-on (ESP32-S3); stored
     if (sscanf(l,"TXRATE %d",&part)==1) {
         bool ok=part==0;
-        for (unsigned i=0; i<sizeof elrs_rates/sizeof *elrs_rates; i++) ok|=elrs_rates[i].code==part;
+        for (unsigned i=0; i<sizeof elrs_rates/sizeof *elrs_rates; i++) ok|=elrs_rates[i].code==part && rate_ok(&elrs_rates[i]);
         if (ok) { rate_again=part && part==rate_force; rate_force=part; clock_diff=0; clock_seen=-1; }     // forgets the clock difference, so that a test starts from nothing
         ELRS_REPLY(ok ? "TXOK rate\n" : "TXERR rate\n"); return;
     }

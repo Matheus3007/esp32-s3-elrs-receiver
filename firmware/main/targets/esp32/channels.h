@@ -5,6 +5,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
+#include "ota.h"
 enum { CHANNELS = 16 };
 static int scale_to(int x, int a, int b, int c, int d) { return ((x - a) * (d - c) * 2 / (b - a) + c * 2 + 1) / 2; }       // rounds like ELRS' fmap()
 static int crsf_us(int v) { return scale_to(v, 172, 1811, 988, 2012); }
@@ -19,9 +20,9 @@ static int channels_unpack(const uint8_t p[8], uint8_t slot, bool hybrid, uint16
         if (k >= 6) ch[11] = (uint16_t)channel_part(s & 15, 15);
         else ch[5 + k] = (uint16_t)((s & 7) > 5 ? 992 : channel_part(s & 7, 5));      // six positions, or the middle
     } else {
-        const int k = ((slot & 7) + (slot >> 3 & 1)) & 7;
+        const int k = ota_wide_switch(slot);
         if (k == 7) return s & 63;
-        ch[5 + k] = (uint16_t)channel_part(s & 63, 63);
+        ch[5 + k] = ota_seven ? (uint16_t)channel_part(s & 127, 127) : (uint16_t)channel_part(s & 63, 63);
     }
     return -1;
 }

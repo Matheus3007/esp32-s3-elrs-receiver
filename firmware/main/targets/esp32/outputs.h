@@ -29,7 +29,7 @@ static bool out_values(const uint8_t p[8], int32_t slot, bool hybrid, bool full)
     chan_armed=armed; if (!armed) out_was_off=true;          // armed counts only after the switch has been off once: nothing starts moving at power-on
     out_ms=out_clock(); __asm__ volatile("memw" ::: "memory"); out_seen=true; return true;
 }
-static bool out_pin_ok(int gpio) { return gpio>=1 && gpio<=9; }       // the free pads of the XIAO ESP32-S3: D0 to D5 and D8 to D10
+static bool out_pin_ok(int gpio) { return gpio==1 || gpio==3 || gpio==8 || gpio==9; }       // servo outputs; 2 and 4 to 7 belong to the motor controller (robot_io.h)
 static void out_write(int k, int us) {
     if (us==out_now[k]) return;
     out_now[k]=(uint16_t)us;

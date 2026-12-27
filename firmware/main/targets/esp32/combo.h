@@ -22,6 +22,7 @@ static struct {
     int64_t data_time;         // when the last data reply was sent: only a packet from later can confirm it
     unsigned data_sent, data_acks;
     int64_t started, last_ack_time;
+    bool ul_told;             // 3.x: confirmation bit of the last link report sent
 } combo;
 
 // Called with dual.mux held by the decoder. Never clear a session inhibit
@@ -89,7 +90,7 @@ static bool combo_slot(int64_t ref, int32_t nref, int index) {
     const int parts=data_parts(rp->nb==13 ? 10 : 5);
     // Nothing decoded since our last data reply (telemetry 1:2 while decoding runs behind): no news about it yet. Sending the piece again now
     // would flip the transmitter's confirmation bit twice (piece 1), and the next piece would count as confirmed without having arrived.
-    const bool news = snap.rc_time > combo.data_time;
+    const bool news = snap.ack_time > combo.data_time;
     if (combo.data_wait && news && snap.dl_ack_valid && snap.dl_ack != combo.data_ack_prev) {
         combo.data_wait=false;
         if (clean_data_ch>=0) { clean_power(true); clean_learn(true); } clean_prev=1; clean_misses=0;
@@ -105,6 +106,7 @@ static bool combo_slot(int64_t ref, int32_t nref, int index) {
     // A link report may go between two pieces: on a weak link a message takes seconds, do not let the radio wait that long.
     if (now-combo.stats_time>=1000000) stats_now=true;
     if (!data_len) stats_now=true;                      // nothing to tell
+    if (ota_ver<4 && snap.ul_confirm!=combo.ul_told) stats_now=true;       // the radio waits for this confirmation
     bool use_data = !stats_now && (combo.data_state!=0 || combo.data_wait || !clean_crowded(ch));
     const unsigned pkg = (int)combo.data_state < parts - 1 ? combo.data_state + 1 : 0;
     int64_t launch=sfd+snap.latency-rp->launch;
@@ -147,7 +149,7 @@ static bool combo_slot(int64_t ref, int32_t nref, int index) {
     if (combo.rf && (blocked || snap.latency<0 || snap.latency>400 ||
                      snap.sync_slot>=snap.rc_slot || snap.rc_slot>=slot)) return false;
     if (!prepare_stats(&snap,slot,updated,seed,pkt)) return false;
-    if (use_data && combo.data_wait && snap.rc_time > combo.data_time && snap.dl_ack != combo.data_ack_prev) use_data=false;      // confirmed since the first look
+    if (use_data && combo.data_wait && snap.ack_time > combo.data_time && snap.dl_ack != combo.data_ack_prev) use_data=false;      // confirmed since the first look
     if (use_data) {
         prepare_data(pkt,pkg,slot,seed);
         combo.data_ack_prev=snap.dl_ack;
@@ -166,7 +168,7 @@ static bool combo_slot(int64_t ref, int32_t nref, int index) {
         (int)slot,ch,status,(int)use_data,pkg,clean_prev,snap.latency,(int)(updated-launch),snap.rssi,pkt[4],clean_shift,clean_amp);
     clean_prev=-1;
     if (status) combo.errors++;
-    if (!use_data && !status) combo.stats_time=esp_timer_get_time();
+    if (!use_data && !status) { combo.stats_time=esp_timer_get_time(); combo.ul_told=snap.ul_confirm; }
     if (use_data) { combo.data_sent++; combo.data_time=esp_timer_get_time(); }
     combo.after=esp_timer_get_time();
     return true;

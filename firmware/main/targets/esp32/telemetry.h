@@ -45,7 +45,7 @@ typedef struct {
     uint8_t denom;            // telemetry ratio 1:denom from the last SYNC packet, 0 = telemetry off
     uint8_t model;            // model number the transmitter asks for, 255 = Model Match off
     bool ul_confirm; uint8_t ul_next; unsigned ul_count;   // uplink data: confirmation bit, next piece, pieces confirmed
-    bool dl_ack_valid;
+    bool dl_ack_valid; int64_t ack_time;      // of the last packet that carried the confirmation: not every one does in 3.x
 } history_t;
 
 static bool frame_crc(const uint8_t p[8], unsigned seed) {
@@ -85,22 +85,23 @@ static void record_frame(history_t *h, const uint8_t p[8], int32_t slot, int64_t
                          int rssi, int snr_q4, int latency) {
     unsigned type = p[0] & 3;
     if (slot < 0 || (h->valid && slot <= h->last_slot) ||
-        !frame_crc(p,base ^ (type == 2 ? 0 : (slot&255)))) return;
+        !frame_crc(p,ota_init(base,type,slot,h->hybrid,rp->hop))) return;
     if (type == 2) {
-        h->matched = p[1] == expected_index && p[2] == (slot & 255) && p[3] == rp->code &&
-                     (p[4] & 0x50) == 0 && p[5] == uid4 && ((p[6] ^ uid5) & 0xc0) == 0;   // no Gemini; normal or MAVLink
-        rate_next = !h->matched && p[1] == expected_index && p[2] == (slot & 255) && p[5] == uid4 && p[3] != rp->code ? p[3] : 0;
+        const ota_sync_t s = ota_sync(p, uid4); const bool here = s.index == expected_index && s.nonce == (slot & 255) && s.uid;
+        h->matched = here && s.code == rp->code && s.plain && ((s.uid5 ^ uid5) & 0xc0) == 0;   // no Gemini; normal or MAVLink
+        rate_next = !h->matched && here && s.code != rp->code ? s.code : 0;
         if (!h->matched) { h->rejected_sync++; memcpy(clean_bad,p+1,4); clean_bad[4]=p[5]==uid4 && p[6]==uid5; clean_bad_idx=expected_index; return; }
-        const unsigned code = (p[4] >> 1) & 7, mm = (p[6] ^ uid5) & 63;
-        h->denom = code ? 256u >> code : 0;
+        const unsigned mm = (s.uid5 ^ uid5) & 63;
+        h->denom = (uint8_t)s.ratio;
         h->model = mm ? ~mm & 63 : 255;                      // Model Match: ~model number is hidden in the last UID byte
-        h->hybrid = p[4] & 1; h->mavlink = (p[4] & 0x20) != 0; h->sync_slot = slot; h->sync_time = stamp; h->match_count++;
+        h->hybrid = s.hybrid; h->mavlink = s.mavlink; h->sync_slot = slot; h->sync_time = stamp; h->match_count++;
     }
+    ota_seven = ota_seven_bits(h->hybrid, h->denom);
     if (h->denom && h->denom <= 16) { clean_pos[slot & (h->denom - 1)]++; if (type == 2) clean_pos[16]++; }
     if (type == 3) return;
     if (type == 1) { if (!h->ul_next) h->ul_next = 1; uplink_data(h, p[1] & 127, rp->nb == 13 ? full_packet + 1 : p + 2, rp->nb == 13 ? 10 : 5);
         // MAVLink link: data goes up all the time, and those packets carry the confirmation of our data too
-        if (h->mavlink) { h->dl_ack = p[1] >> 7; h->dl_ack_valid = true; h->rc_slot = slot; h->rc_time = stamp; h->rc_count++; } }
+        if (h->mavlink) { h->dl_ack = p[1] >> 7; h->dl_ack_valid = true; h->ack_time = stamp; h->rc_slot = slot; h->rc_time = stamp; h->rc_count++; } }
     int advance = slot - h->last_slot;
     h->valid = (advance >= 64 ? 0 : h->valid << advance) | 1;
     h->last_slot = slot;
@@ -114,8 +115,9 @@ static void record_frame(history_t *h, const uint8_t p[8], int32_t slot, int64_t
     const uint32_t since = (int32_t)(ms - reply_ms) >= 0 ? ms - reply_ms : ms - reply_before;       // a packet from before the last reply may be decoded after it
     if (since > (ms - h->rssi_ms > RSSI_BREAK_MS ? 2 * RSSI_SETTLE_MS : RSSI_SETTLE_MS)) { h->rssi = rssi > -25 ? -25 : rssi; h->snr_q4 = snr_q4 > 127 ? 127 : snr_q4; h->rssi_ms = ms; }
     h->latency = latency;
+    if (ota_seven && ota_wide_switch((unsigned)slot) != 7) return;       // that bit is part of the switch here
     h->dl_ack = (p[6] >> 6) & 1;   // TX stubborn ack bit for downlink data
-    h->dl_ack_valid = true;
+    h->dl_ack_valid = true; h->ack_time = stamp;
 }
 
 // Normal mode, 250 Hz, any telemetry ratio, one radio.
@@ -139,8 +141,9 @@ static bool prepare_stats(const history_t *h, int32_t slot, int64_t launch,
     const unsigned expected = 64 - 64/h->denom, lq = (100*good + expected/2)/expected;
     pkt[4] = lq > 100 ? 100 : lq;
     pkt[5] = (uint8_t)h->snr_q4;
-    uint16_t crc = elrs_crc14(pkt,7,base ^ (slot & 255));
-    pkt[0] = (crc >> 8) << 2;
+    if (ota_ver < 4) { pkt[0] = 3; pkt[1] = 1; if (h->ul_confirm) pkt[4] |= 128; }       // PACKET_TYPE_TLM, ELRS_TELEMETRY_TYPE_LINK
+    uint16_t crc = elrs_crc14(pkt,7,ota_init(base,ota_ver < 4 ? 3 : 0,slot,true,rp->hop));
+    pkt[0] |= (crc >> 8) << 2;
     pkt[7] = crc;
     return true;
 }
@@ -149,10 +152,11 @@ static bool prepare_stats(const history_t *h, int32_t slot, int64_t launch,
 static void prepare_data(uint8_t pkt[8], unsigned package, int32_t slot, unsigned base) {
     const uint8_t confirm = pkt[1] & 128;
     memset(pkt, 0, 8);
-    pkt[0] = 1;                   // PACKET_TYPE_DATA
-    pkt[1] = (uint8_t)(package & 0x7f) | confirm;
+    const uint8_t type = ota_ver < 4 ? 3 : 1;                   // PACKET_TYPE_TLM, PACKET_TYPE_DATA
+    pkt[0] = type;
+    pkt[1] = ota_ver < 4 ? (uint8_t)((package & 0x3f) << 2 | 2) : (uint8_t)((package & 0x7f) | confirm);       // 3.x confirms the radio's data in link reports only
     data_part(package, 5, pkt + 2);
-    uint16_t crc = elrs_crc14(pkt, 7, base ^ (slot & 255));
-    pkt[0] = (uint8_t)(1u | ((crc >> 8) << 2));
+    uint16_t crc = elrs_crc14(pkt, 7, ota_init(base, type, slot, true, rp->hop));
+    pkt[0] = (uint8_t)(type | ((crc >> 8) << 2));
     pkt[7] = (uint8_t)crc;
 }

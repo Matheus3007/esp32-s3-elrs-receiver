@@ -385,6 +385,7 @@ static bool ring_command(const char *line) {
 
 static void handle_command(char *line) {
     if (combo_command(line)) return;
+    if (ota_command(line) || robot_command(line)) return;
     if (burst_version_command(line)) return;
     if (burst_gpio_command(line)) return;
 #ifdef FILTER_REGISTER_PROBE

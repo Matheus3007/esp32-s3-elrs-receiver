@@ -61,8 +61,8 @@ static bool combo_command(const char *line) {
 
 static void combo_link_start(void) {
     uint8_t u[6];
-    out_load(); ser_start(); bind_run=bind_wanted();
-    if (bind_run) { const uint8_t k[6]={0,0,0,0,4,4}; memcpy(u,k,6); bind_end=esp_timer_get_time()+60000000; ELRS_REPLY("TXS bind mode\n"); }       // gives ELRS' checksum start for binding
+    ota_load(); out_load(); ser_start(); robot_start(); bind_run=bind_wanted();
+    if (bind_run) { const uint8_t k4[6]={0,0,0,0,4,4}, k3[6]={0,0,0,0,0,3}; memcpy(u,ota_ver<4 ? k3 : k4,6); bind_end=esp_timer_get_time()+60000000; ELRS_REPLY("TXS bind mode\n"); }       // gives ELRS' checksum start for binding
     else if (!elrs_uid_load(u)) return;
     memset(&combo,0,sizeof combo);
     model_load(); if (bind_run) rate_force=21;

@@ -2,6 +2,7 @@
 // Packet rates (ExpressLRS 4.0, 2.4 GHz LoRa at 812.5 kHz, and FLRC). The receiver tries them in turn until it finds the link.
 #pragma once
 #include "esp_attr.h"
+#include "ota.h"
 typedef struct {
     int us, hz, code;            // packet interval, rate, rate number in SYNC packets
     int sf, cr, preamble;        // spreading factor, coding 4/cr (long interleaver), preamble symbols
@@ -28,3 +29,5 @@ static DRAM_ATTR const elrs_rate_t elrs_rates[] = {          // in RAM: used bet
     { 1000, 1000, 33, 0, 0,  0,   -40.f,   65,  45,     0,  8, 1, 2,   376, true},       // F1000
 };
 static const elrs_rate_t *volatile rp = &elrs_rates[0];
+static bool rate_ok(const elrs_rate_t *r) { return ota_ver >= 4 || (r->nb == 8 && r->slow != 2); }       // 3.x: only the 8-byte LoRa rates so far
+static const elrs_rate_t *rate_after(const elrs_rate_t *r) { do r = r == elrs_rates + sizeof elrs_rates / sizeof *elrs_rates - 1 ? elrs_rates : r + 1; while (!rate_ok(r)); return r; }
